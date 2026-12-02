@@ -4,6 +4,24 @@ All notable changes to ZotSeek-U will be documented in this file.
 
 ## Unreleased
 
+## [0.2.8] - 2026-12-02
+
+### Added
+
+- MCP search accepts an optional `exclude_books` flag. Tests cover both
+  values and standalone book chapters across search modes and granularities.
+- Eligible whole books use an internal 500-chunk budget across indexed
+  sources. Articles and standalone book chapters use the existing general
+  setting. Previously truncated books are re-extracted at the next
+  reconciliation allowed to write.
+
+### Fixed
+
+- Automatic Full refresh preserves indexed PDF text when the same attachment
+  is still present but temporarily unreadable.
+- Idle database compaction coordinates with active searches.
+- Opening a search result at an exact page leaves the Zotero reader selected.
+
 ## [0.2.7] - 2026-11-15
 
 ### Added

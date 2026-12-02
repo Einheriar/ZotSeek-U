@@ -8,7 +8,7 @@
 
 > **重要：ZotSeek-U 是 ZotSeek 的替代安装，不能与原版同时安装或同时使用。** 两者保留相同的 Zotero 插件 ID 和本地数据命名空间，因此安装 ZotSeek-U 会替换现有的 ZotSeek。
 
-当前 ZotSeek-U 正式版本为 **v0.2.7**（2026-11-15）。该版本序列与上游 ZotSeek 分开。从原版 ZotSeek 迁移时，请将 ZotSeek-U 发布的 XPI 直接覆盖安装到现有插件上，以保留索引和设置。由于上游版本号较高，Zotero 可能会把首次安装提示为降级。
+当前 ZotSeek-U 正式版本为 **v0.2.8**（2026-12-02）。该版本序列与上游 ZotSeek 分开。从原版 ZotSeek 迁移时，请将 ZotSeek-U 发布的 XPI 直接覆盖安装到现有插件上，以保留索引和设置。由于上游版本号较高，Zotero 可能会把首次安装提示为降级。
 
 请勿先卸载现有插件：卸载清理会删除 `zotseek.sqlite` 和 `extensions.zotero.zotseek.*` 偏好。ZotSeek-U 会禁用后台插件自动更新，因此之后每次升级也需要从 Zotero 插件管理器手动安装对应版本的发布 XPI。安装后重启 Zotero。
 

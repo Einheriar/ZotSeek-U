@@ -8,7 +8,7 @@
 
 > **Important: ZotSeek-U is a replacement installation for ZotSeek. Do not install or use both versions side by side.** They retain the same Zotero add-on ID and local data namespace, so installing ZotSeek-U replaces the existing ZotSeek installation.
 
-The current ZotSeek-U release is **v0.2.7** (2026-11-15). It uses its own version sequence, separate from the upstream ZotSeek sequence. If you are moving from upstream ZotSeek, install the ZotSeek-U XPI directly over the existing plugin to preserve its index and preferences. Zotero may identify the first install as a downgrade because the upstream version number is higher.
+The current ZotSeek-U release is **v0.2.8** (2026-12-02). It uses its own version sequence, separate from the upstream ZotSeek sequence. If you are moving from upstream ZotSeek, install the ZotSeek-U XPI directly over the existing plugin to preserve its index and preferences. Zotero may identify the first install as a downgrade because the upstream version number is higher.
 
 Do not uninstall the existing plugin first: uninstall cleanup removes `zotseek.sqlite` and the `extensions.zotero.zotseek.*` preferences. ZotSeek-U disables background add-on updates, so upgrades to later ZotSeek-U releases also require manually installing the release XPI from Zotero's Add-ons Manager. Restart Zotero after installation.
 
