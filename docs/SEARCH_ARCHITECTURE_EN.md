@@ -605,7 +605,9 @@ The matched passage is fetched lazily, only for the rows the user will actually 
 
 `getChunkTexts()` issues parallel single-column queries for `chunk_text`, optional `section_paths`, and optional `pdf_attachment_key`, scoped to the active model and bounded by `topK`, following the Zotero 8 single-column query convention. Keeping these display/provenance fields out of the all-vector cache avoids scaling their memory cost with the full index. `chunk_text` has been stored since schema v6; schema v11 adds structured Child Note paths and schema v12 adds exact PDF-source provenance.
 
-When a result with a page is activated, the UI passes `pdf_attachment_key` to the reader entry point and opens only that PDF under the same parent item and library. Only legacy indexed results without provenance use `getBestAttachment()` as a compatibility fallback; if an exact recorded attachment was deleted or no longer matches, ZotSeek does not silently open a different PDF.
+When a result with a page is activated, the UI awaits Zotero's library-item selection before passing `pdf_attachment_key` to the reader. The reader stays in front and opens only that PDF under the same parent item and library. Legacy indexed results without provenance use `getBestAttachment()` as a compatibility fallback. An unavailable exact attachment ends the open attempt.
+
+Searches reserve index access through vector reads, keyword retrieval, and snippet hydration. Idle compaction reserves the database only when no search is active. Queries arriving during compaction wait for the database to reattach before reading.
 
 The UI (`SearchResultsTable`) renders `chunkText` as a floating tooltip on row hover, windowed around the first matched query term and with those terms highlighted (keyword/hybrid modes only).
 
@@ -1647,7 +1649,7 @@ Keyword mode keeps the top `keywordTopK` entries after this merge. Hybrid keeps 
 | `maxTokens` | model-aware | Recommended body tokens, clamped by the model policy |
 | `maxChunksPerPaper` | `100` | Max chunks per paper |
 
-The UI requires these numeric preferences to be non-empty integers within the control range, while core readers still defend against historical or external writes. `maxChunksPerPaper` is truncated and clamped consistently to 1–200, with non-numeric values falling back to 100; extraction, Full-source allocation, incremental Note replacement, and freshness fingerprints share that result. A non-numeric `maxTokens` or a value below 50 falls back to the active model recommendation; result count and similarity percentage are clamped to 5–100 and 0–100 respectively.
+The UI requires these numeric preferences to be non-empty integers within the control range. The general `maxChunksPerPaper` setting is truncated and clamped to 1–200, with non-numeric values falling back to 100. Eligible `book` items use a fixed internal budget of 500 chunks. Articles and standalone `bookSection` items use the general setting. Extraction, Full-source allocation, incremental Note replacement, and per-item freshness fingerprints share the applicable budget. Previously truncated books are re-extracted during the next reconciliation allowed to write. A non-numeric `maxTokens` or a value below 50 falls back to the active model recommendation. Result count and similarity percentage are clamped to 5–100 and 0–100, respectively.
 
 ### Chunk Size Trade-offs (Historical Note)
 

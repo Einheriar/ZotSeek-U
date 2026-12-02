@@ -24,6 +24,7 @@ import {
   combineFullModeChunks,
   estimateCloudTokens,
   getChunkOptionsFromPrefs,
+  getItemChunkLimit,
   getIndexingMode
 } from '../utils/chunker';
 import { noteHTMLToStructuredText, StructuredNoteText } from '../utils/note-text';
@@ -63,6 +64,8 @@ export interface ExtractedChunks {
   wasTruncated: boolean;
   pagesIndexed: number;
   pagesTotal: number;
+  /** PDF outcome from this extraction, used by automatic replacement. */
+  pdfDiagnostic?: PdfExtractionDiagnostic;
 }
 
 export interface ExtractionProgress {
@@ -224,15 +227,21 @@ export class TextExtractor {
 
       // Get indexing mode from preference if not specified
       const indexingMode = mode ?? getIndexingMode(Zotero);
-      const chunkOptions = await this.resolveChunkOptions(options);
+      const baseOptions = await this.resolveChunkOptions(options);
+      const chunkOptions = {
+        ...baseOptions,
+        maxChunks: getItemChunkLimit(item.itemType, baseOptions.maxChunks),
+      };
 
+      let pdfDiagnostic: PdfExtractionDiagnostic | undefined;
       const reportDiagnostic = (diagnostic: PdfExtractionDiagnostic): void => {
-        try { context?.onDiagnostic?.({
+        pdfDiagnostic = {
           ...diagnostic,
           ...(diagnostic.attachmentKey ? {
             textSource: diagnostic.textSource ?? context?.pdfTextSource ?? 'pdfworker',
           } : {}),
-        }); } catch (error: any) {
+        };
+        try { context?.onDiagnostic?.({ ...pdfDiagnostic }); } catch (error: any) {
           this.logger.warn(`PDF diagnostic callback failed: ${error?.message || error}`);
         }
       };
@@ -450,7 +459,7 @@ export class TextExtractor {
           : [];
         if (pdfText && indexedPdfChunks.length === 0) {
           // An explicit one-shot choice must not replace prior content with metadata alone.
-          const reason = pdfChunks.length > 0
+          const reason = pdfChunks.length > 0 || pdfResult.wasTruncated
             ? 'chunk_limit'
             : 'pdf_no_indexable_content';
           pendingPdfDiagnostic = {
@@ -558,6 +567,7 @@ export class TextExtractor {
         wasTruncated,
         pagesIndexed,
         pagesTotal,
+        ...(pdfDiagnostic ? { pdfDiagnostic } : {}),
       };
     } catch (error: any) {
       // Better error logging - Error objects don't serialize well

@@ -49,6 +49,35 @@ function bodyPage(pageNumber: number, header: string) {
 }
 
 describe('TextExtractor PDF main-text production chain', () => {
+  test('uses one shared 500-chunk budget only for whole books in mixed batches', async () => {
+    installZoteroStub();
+    const extractor = new TextExtractor();
+    const pages = Array.from({ length: 510 }, (_, index) => ({
+      pageNumber: index + 1,
+      text: `Analysis ${index + 1} describes an independent example with sufficient text to index. The experiment records the observations in a single distinct paragraph.`,
+    }));
+    (extractor as any).zoteroAPI = {
+      getSelectedMainPdfText: async () => ({
+        selection: { decision: 'selected' },
+        selectedText: {
+          attachmentId: 10, attachmentKey: 'BOOKPDF1', fileName: 'fixture.pdf',
+          pagesTotal: pages.length, pages, status: 'ok',
+        },
+      }),
+    };
+    const items = ['book', 'journalArticle', 'bookSection'].map((itemType, index) => ({
+      ...paper(), id: index + 1, itemType,
+    }));
+    const results = await extractor.extractChunksFromItems(items, 'full', {
+      ...chunkOptions,
+      pdfPageFurnitureFiltering: 'off',
+    });
+    assert.deepEqual(results.map(result => result.chunks.length), [500, 100, 100]);
+    assert.deepEqual(results.map(result => result.pagesIndexed), [499, 99, 99]);
+    assert.ok(results.every(result => result.wasTruncated && result.chunks[0].type === 'summary'));
+    assert.equal(chunkOptions.maxChunks, 100);
+  });
+
   test('builds the same non-hash Metadata Summary in all three modes', async () => {
     const zotero = installZoteroStub();
     zotero.Items.getAsync = async () => [];

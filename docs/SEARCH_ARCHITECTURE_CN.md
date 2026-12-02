@@ -594,7 +594,9 @@ Match 列显示合并分数以及各查询的分解分数：
 
 `getChunkTexts()` 针对可见行的 `matchedChunkIndex`，在活动模型范围内、以 `topK` 为界，并行发起单列查询获取 `chunk_text`、可选的 `section_paths` 与 `pdf_attachment_key`，遵循 Zotero 8 单列查询约定。把这些展示/溯源字段排除在全量向量缓存之外，其内存成本就不会随全库索引增长。`chunk_text` 自 schema v6 起存储；schema v11 增加结构化 Child Note 路径，schema v12 增加精确 PDF 来源。
 
-激活带页码的搜索结果时，UI 把 `pdf_attachment_key` 一并传到阅读器入口，并只打开同一父条目、同一文库中的该 PDF。仅对没有该字段的旧索引结果使用 `getBestAttachment()` 兼容回退；已有精确来源但附件已删除或失配时不会静默打开另一份 PDF。
+激活带页码的搜索结果时，UI 等待 Zotero 选中文库条目，再把 `pdf_attachment_key` 一并传到阅读器入口，并只打开同一父条目、同一文库中的该 PDF。等待选中完成可以让阅读器留在前台。仅对没有该字段的旧索引结果使用 `getBestAttachment()` 兼容回退；已有精确来源但附件已删除或失配时不会静默打开另一份 PDF。
+
+搜索在向量读取、词法召回和结果片段补齐期间占用索引读窗口。空闲压缩只有在没有搜索时才预约。压缩期间到达的新查询等待数据库重新挂载后再读取。
 
 UI（`SearchResultsTable`）将 `chunkText` 渲染为行悬停时的浮动提示，围绕第一个命中的查询词开窗并高亮这些词（仅 keyword/hybrid 模式）。
 
@@ -1432,7 +1434,7 @@ Keyword 模式在合并后取前 `keywordTopK`。Hybrid 模式在合并后形成
 | `maxTokens` | 模型感知 | 推荐正文 token 数，被模型策略钳制 |
 | `maxChunksPerPaper` | `100` | 每篇论文最大 chunk 数 |
 
-这些数字偏好在 UI 提交时要求非空、整数且位于控件范围内；核心仍防御历史或外部写入值。`maxChunksPerPaper` 被统一截断并钳制到 1–200，非数值回退 100；提取、Full 来源分配、Note 增量替换与新鲜度指纹共享该结果。`maxTokens` 小于 50 或非数值时回退活动模型推荐值，搜索结果数和相似度百分比分别钳制到 5–100 与 0–100。
+这些数字偏好在 UI 提交时要求非空、整数且位于控件范围内。通用 `maxChunksPerPaper` 被截断并钳制到 1–200，非数值回退 100。获准索引的 `book` 条目使用固定的内部总配额 500，文章和独立 `bookSection` 条目使用通用设置。提取、Full 来源分配、Note 增量替换与逐条新鲜度指纹共享该配额。已有受旧配额截断的整书在下次获准写入的核对时重提取。`maxTokens` 小于 50 或非数值时回退活动模型推荐值，搜索结果数和相似度百分比分别钳制到 5–100 与 0–100。
 
 ### chunk 尺寸取舍（历史参考）
 

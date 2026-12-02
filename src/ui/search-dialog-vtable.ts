@@ -1184,8 +1184,8 @@ export class ZotSeekDialogVTable {
     pdfAttachmentKey?: string,
   ): Promise<void> {
     try {
-      // Select the item in the library
-      this.zoteroAPI.selectItem(itemId);
+      // Zotero switches to the library tab when selection finishes.
+      await this.zoteroAPI.selectItem(itemId);
 
       // If we have a page number, open PDF to that page
       if (pageNumber) {

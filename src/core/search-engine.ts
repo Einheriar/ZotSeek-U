@@ -13,6 +13,7 @@ import { VectorStoreSQLite, TextSourceType } from './vector-store-sqlite';
 import { EmbeddingPipeline, embeddingPipeline } from './embedding-pipeline';
 import { identityFromItem } from './identity-resolver';
 import { getActiveModelId } from './model-registry';
+import { trackSearch } from './search-activity';
 
 declare const Zotero: any;
 
@@ -228,7 +229,7 @@ export class SearchEngine {
     partitions: SearchPartitionOptions[],
     options: SearchPartitionCommonOptions = {},
   ): Promise<Map<string, SearchResult[]>> {
-    const pass = await this.searchPartitionsWithScoresInternal(query, partitions, options);
+    const pass = await this.searchPartitionsWithScores(query, partitions, options);
     return pass.resultsByPartition;
   }
 
@@ -242,7 +243,7 @@ export class SearchEngine {
     partitions: SearchPartitionOptions[],
     options: SearchPartitionCommonOptions = {},
   ): Promise<SemanticSearchPass> {
-    return this.searchPartitionsWithScoresInternal(query, partitions, options);
+    return trackSearch(() => this.searchPartitionsWithScoresInternal(query, partitions, options));
   }
 
   private async searchPartitionsWithScoresInternal(
@@ -411,6 +412,14 @@ export class SearchEngine {
     libraryKey: string,
     itemKey: string,
     options: SearchOptions = {}
+  ): Promise<SearchResult[]> {
+    return trackSearch(() => this.findSimilarForIdentity(libraryKey, itemKey, options));
+  }
+
+  private async findSimilarForIdentity(
+    libraryKey: string,
+    itemKey: string,
+    options: SearchOptions,
   ): Promise<SearchResult[]> {
     this.logger.info(`Finding papers similar to (${libraryKey}, ${itemKey})`);
 

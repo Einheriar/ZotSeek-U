@@ -37,6 +37,7 @@ import {
   resolveProductHybridPolicy,
 } from './search-policy';
 import { DEFAULT_INDEXING_MODE } from '../utils/indexing-mode';
+import { trackSearch } from './search-activity';
 
 declare const Zotero: any;
 
@@ -340,7 +341,11 @@ export class HybridSearchEngine {
   /**
    * Perform hybrid search combining semantic and keyword results
    */
-  async search(query: string, options: HybridSearchOptions = {}): Promise<HybridSearchResult[]> {
+  search(query: string, options: HybridSearchOptions = {}): Promise<HybridSearchResult[]> {
+    return trackSearch(() => this.runSearch(query, options));
+  }
+
+  private async runSearch(query: string, options: HybridSearchOptions): Promise<HybridSearchResult[]> {
     const opts = { ...DEFAULT_OPTIONS, ...options };
 
     this.logger.info('Hybrid search started');

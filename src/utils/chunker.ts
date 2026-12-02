@@ -115,6 +115,11 @@ const DEFAULT_OPTIONS: Required<Pick<ChunkOptions, 'maxTokens' | 'maxChunks' | '
   maxChars: 8000,
 };
 
+/** Whole books share a larger internal budget across all indexed sources. */
+export function getItemChunkLimit(itemType: unknown, standardLimit = DEFAULT_OPTIONS.maxChunks): number {
+  return itemType === 'book' ? 500 : standardLimit;
+}
+
 /** Retain every source span, including leading punctuation and unfinished tails. */
 function sentenceSpans(text: string): string[] {
   const spans: string[] = [];

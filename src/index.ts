@@ -13,6 +13,8 @@ declare const Services: any;  // Zotero 8 global Services object
 
 // Import core modules
 import { PaperEmbedding, getVectorStore, IVectorStore } from './core/storage-factory';
+import { isSearchActivityBusy, tryIdleCompaction } from './core/search-activity';
+import { PDF_SOURCES } from './core/search-policy';
 import { getLexicalSnapshotSize } from './core/lexical-snapshot';
 import { embeddingPipeline, EmbeddingProgress } from './core/embedding-pipeline';
 import { searchEngine, SearchResult } from './core/search-engine';
@@ -29,6 +31,8 @@ import {
   allocateFullModeChunkCounts,
   assessChunkStrategyState,
   CHUNK_STRATEGY_VERSION,
+  getChunkOptionsFromPrefs,
+  getItemChunkLimit,
   getIndexingMode,
   type ChunkStrategyState,
   type IndexingMode,
@@ -80,7 +84,6 @@ import { initServerManager, shutdownServerManager } from './server/server-manage
 import { registerModelsResourceSubstitution, verifyModelsResourceSubstitution } from './core/model-download';
 import { tokenizerService } from './core/tokenizer-service';
 import { shouldClearLegacyDefaultChunkPreference } from './core/model-input-policy';
-import { normalizeMaxChunksPerPaper } from './utils/numeric-preferences';
 import {
   readItemIndexAttempt,
   writeItemIndexAttempt,
@@ -779,6 +782,10 @@ class ZotSeekPlugin {
       this.logger.debug('Idle compaction skipped: indexing in progress');
       return;
     }
+    if (isSearchActivityBusy()) {
+      this.logger.debug('Idle compaction skipped: search or compaction in progress');
+      return;
+    }
     if (!this.vectorStore?.isReady?.()) return;
 
     const reclaimable = Number(await (this.vectorStore as any).getReclaimableBytes?.()) || 0;
@@ -787,9 +794,19 @@ class ZotSeekPlugin {
       return;
     }
 
-    this.logger.info(`Idle compaction starting (${reclaimable} bytes reclaimable)`);
-    const { beforeBytes, afterBytes } = await (this.vectorStore as any).compactDatabase();
-    this.logger.info(`Idle compaction done: ${beforeBytes} -> ${afterBytes} bytes`);
+    // A search or indexing run can start while reclaimable space is measured.
+    if (this.indexing) return;
+    const compaction = tryIdleCompaction(async () => {
+      if (this.indexing || !this.vectorStore?.isReady?.()) return;
+      this.logger.info(`Idle compaction starting (${reclaimable} bytes reclaimable)`);
+      const { beforeBytes, afterBytes } = await (this.vectorStore as any).compactDatabase();
+      this.logger.info(`Idle compaction done: ${beforeBytes} -> ${afterBytes} bytes`);
+    });
+    if (!compaction) {
+      this.logger.debug('Idle compaction skipped: search or compaction in progress');
+      return;
+    }
+    await compaction;
   }
 
   /**
@@ -2276,11 +2293,12 @@ class ZotSeekPlugin {
     };
     if (!this.vectorStore || extractedItems.length === 0) return state;
 
-    const currentConfigFingerprint = autoIndexManager.getConfigFingerprint(targetMode);
     for (const extracted of extractedItems) {
       const libraryKey = libraryKeyFromLocalID(extracted.libraryId);
       if (!libraryKey) continue;
       try {
+        const itemType = getZotero().Items.get(extracted.itemId)?.itemType;
+        const currentConfigFingerprint = autoIndexManager.getConfigFingerprint(targetMode, itemType);
         const storedFingerprint = await this.vectorStore.getStartupFingerprint(
           libraryKey,
           extracted.itemKey,
@@ -2906,6 +2924,9 @@ class ZotSeekPlugin {
       // Compare normalized content before loading the model. In Notes mode this
       // makes formatting-only editor events effectively free after extraction.
       const extractedItems: ExtractedChunks[] = [];
+      const unchangedItemIds: number[] = [];
+      const sourceItems = new Map(filteredItems.map(item => [item.id, item]));
+      let preservedPdfCount = 0;
       for (const extracted of extractedCandidates) {
         const libraryKey = libraryKeyFromLocalID(extracted.libraryId);
         if (!libraryKey) continue;
@@ -2913,6 +2934,24 @@ class ZotSeekPlugin {
           libraryKey,
           extracted.itemKey
         );
+        if (indexedForActiveModel && indexingMode === 'full' && extracted.pagesIndexed === 0 &&
+            extracted.pdfDiagnostic?.reason !== 'chunk_limit') {
+          const attachmentKeys = (sourceItems.get(extracted.itemId)?.getAttachments?.() ?? [])
+            .map((id: number) => Z.Items.get(id))
+            .filter((attachment: any) => !attachment?.deleted && attachment?.isPDFAttachment?.())
+            .map((attachment: any) => attachment.key);
+          if (attachmentKeys.length > 0) {
+            const previous = await this.vectorStore!.getItemIndexSources(libraryKey, extracted.itemKey, indexingModelId);
+            // An attached PDF can be temporarily unreadable. Keep the existing
+            // PDF chunks and let reconciliation retry the item later.
+            if (PDF_SOURCES.some(source => previous.sources.includes(source)) &&
+                (!previous.pdfAttachmentKey || attachmentKeys.includes(previous.pdfAttachmentKey))) {
+              preservedPdfCount++;
+              this.logger.warn(`Auto-index preserved PDF text for ${libraryKey}/${extracted.itemKey}: ${extracted.pdfDiagnostic?.reason ?? 'no PDF chunks'}`);
+              continue;
+            }
+          }
+        }
         const needsReindex = force || !indexedForActiveModel ||
           await this.vectorStore!.needsReindexByIdentity(
             libraryKey,
@@ -2921,15 +2960,22 @@ class ZotSeekPlugin {
           );
         if (needsReindex) {
           extractedItems.push(extracted);
+        } else {
+          unchangedItemIds.push(extracted.itemId);
         }
       }
 
       if (extractedItems.length === 0) {
-        this.logger.info('Auto-index skipped: normalized content is unchanged');
-        try { itemRow.setIcon('chrome://zotero/skin/tick.png'); } catch { /* ignore */ }
-        itemRow.setText(getString('indexing-nothingToIndex'));
+        if (preservedPdfCount > 0) {
+          try { itemRow.setIcon('chrome://zotero/skin/cross.png'); } catch { /* ignore */ }
+          itemRow.setText(getString('indexing-noContent'));
+        } else {
+          this.logger.info('Auto-index skipped: normalized content is unchanged');
+          try { itemRow.setIcon('chrome://zotero/skin/tick.png'); } catch { /* ignore */ }
+          itemRow.setText(getString('indexing-nothingToIndex'));
+        }
         progressWin.startCloseTimer(2000);
-        return extractedCandidates.map(item => item.itemId);
+        return unchangedItemIds;
       }
 
       // Count total chunks
@@ -3131,6 +3177,8 @@ class ZotSeekPlugin {
       }
       const exclusionPolicy = readIndexExclusionPolicy(Z);
       const filteredItems = items.filter(item => !isItemExcludedFromIndex(item, exclusionPolicy));
+      const itemTypes = new Map(filteredItems.map(item => [item.id, item.itemType]));
+      const standardLimit = getChunkOptionsFromPrefs(Z).maxChunks;
       const extractedItems = await textExtractor.extractChunksFromItems(filteredItems, 'notes');
       const statusIdentities = extractedItems
         .map(extracted => {
@@ -3139,9 +3187,6 @@ class ZotSeekPlugin {
         })
         .filter((identity): identity is { libraryKey: string; itemKey: string } => identity !== null);
       const statusMap = await this.vectorStore!.getIndexStatusByIdentity(statusIdentities);
-      const maxChunks = normalizeMaxChunksPerPaper(
-        Z.Prefs.get('zotseek.maxChunksPerPaper', true),
-      );
 
       const plans: Array<{
         extracted: ExtractedChunks;
@@ -3176,7 +3221,7 @@ class ZotSeekPlugin {
           summary: preservedSummary.length,
           notes: allNotes.length,
           pdf: allPDF.length,
-        }, maxChunks);
+        }, getItemChunkLimit(itemTypes.get(extracted.itemId), standardLimit));
         const noteChunks = allNotes.slice(0, allocation.noteCount);
         const preservedPDF = allPDF.slice(0, allocation.pdfCount);
 
@@ -3868,7 +3913,7 @@ class ZotSeekPlugin {
     const indexedMode = fingerprint
       ? parseIndexConfigFingerprint(fingerprint.configFingerprint)?.mode ?? null
       : null;
-    const currentConfig = parseIndexConfigFingerprint(autoIndexManager.getConfigFingerprint(currentMode));
+    const currentConfig = parseIndexConfigFingerprint(autoIndexManager.getConfigFingerprint(currentMode, item.itemType));
     const configAssessment = fingerprint
       ? currentConfig
         ? assessIndexConfigFingerprint(fingerprint.configFingerprint, currentConfig)
@@ -3876,6 +3921,7 @@ class ZotSeekPlugin {
       : null;
     const configurationOutdated = configAssessment === 'changed' ||
       (configAssessment === 'max-chunks-increased' && !!indexedStatus?.wasTruncated) ||
+      (!fingerprint && item.itemType === 'book' && !!indexedStatus?.wasTruncated) ||
       (!!indexedMode && indexedMode !== currentMode);
     const timestampOutdated = !!indexedStatus?.indexedAt && !indexedStatus.checkedAt &&
       Number.isFinite(Date.parse(item.dateModified)) &&

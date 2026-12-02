@@ -1015,11 +1015,11 @@ export class ZoteroAPI {
   /**
    * Select an item in Zotero
    */
-  selectItem(itemId: number): void {
+  async selectItem(itemId: number): Promise<void> {
     try {
       const pane = Zotero.getActiveZoteroPane();
       if (pane) {
-        pane.selectItem(itemId);
+        await pane.selectItem(itemId);
       }
     } catch (error) {
       debug(`Failed to select item ${itemId}: ${error}`);

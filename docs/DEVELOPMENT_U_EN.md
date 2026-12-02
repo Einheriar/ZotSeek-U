@@ -71,6 +71,8 @@ All three modes share one `IndexedMetadataSnapshot` extraction path: the Metadat
 
 Within each paper's unified `maxChunksPerPaper` budget, Full mode allocates strictly in order: Metadata/Summary first → Notes (at most 30 chunks per paper) → PDF gets the remainder (`combineFullModeChunks()`). The 30-chunk Notes cap applies to Full mode only.
 
+Eligible Zotero `book` items use a fixed internal budget of 500 chunks across sources. Articles and standalone `bookSection` entries use the general `maxChunksPerPaper` setting. Extraction, incremental Note replacement, and per-item freshness fingerprints use the same budget. At the next reconciliation allowed to write, previously truncated books are re-extracted. Complete books advance their configuration fingerprint after passing the ordinary freshness checks.
+
 ### 2.4 Incremental mode transitions and vector reuse
 
 Switching modes does not necessarily recompute everything (`src/core/index-mode-transition.ts`): only when a per-item versioned configuration fingerprint proves that everything except the mode is unchanged (index contract, maxChunks, chunk strategy version, model input policy, model ID) can target chunks be matched exactly against old source + `chunk_text` + `sectionPaths` and reuse their existing embeddings, computing only what is missing. Anything unprovable or simultaneously changed triggers a full recompute; replacement is always atomic via `replaceItemModelChunks()`. The preferences pane and startup flow surface the mismatch and offer "check and update / rebuild / cancel".
@@ -195,6 +197,10 @@ Key points:
 
 ## 8. Index Maintenance System [Shipped]
 
+When automatic Full-mode indexing cannot extract body text from a PDF that remains attached, it preserves the active model's existing PDF index and leaves the item for a later reconciliation retry. First-time indexing, removal of the original attachment, and explicit chunk-quota truncation follow their normal paths.
+
+Idle compaction skips active searches. A new query arriving after compaction has reserved the database waits for it to reattach. Opening a paged search result awaits selection of the library item before opening its exact PDF page, keeping the reader in front.
+
 ### 8.1 Index freshness and status column
 
 `src/core/index-freshness.ts` maintains four fingerprints per parent item (config / metadata / note structure / note content), persisted in the `startup_fingerprints` table (schema v10). Zotero Notifier events only mark affected parents dirty (with a 300ms reconciliation backstop) and never trigger embeddings directly. The item-tree status column (`src/ui/item-tree-column.ts`) shows, in priority order: `⊘` excluded → blank not indexed → `↻` stale → `◐` truncated → `✓` fresh. Child-note add/edit/delete flips the parent from `✓` to `↻`.
@@ -272,7 +278,7 @@ On top of upstream's `search` / `find_similar` / `index_status` (full usage in [
 ## 12. Preferences UI [Shipped]
 
 - Visual and information-architecture cleanup: embedding/token/chunk settings no longer live under the Search area; "max tokens per chunk / max chunks per paper" moved into "Chunking and model input" at the end of the Models group; model-input-policy hints show only "hard limit / recommended value"; spacing across stats, operations and maintenance sections was unified; all copy is synced across the 10 locales.
-- Numeric settings reject blank, fractional, and out-of-range input at commit time with native visible validation; core readers also normalize historical or externally written preferences. `maxChunksPerPaper` is 1–200 (default 100), result count is 5–100 (default 20), and similarity percentage is 0–100 (default 70); invalid `maxTokens` falls back to the active model recommendation. Index runtime and configuration fingerprints reuse the same normalized value so freshness cannot describe a different quota than extraction used.
+- Numeric settings reject blank, fractional, and out-of-range input at commit time with native visible validation. The general `maxChunksPerPaper` setting is 1–200 (default 100), result count is 5–100 (default 20), and similarity percentage is 0–100 (default 70). An invalid `maxTokens` falls back to the active model recommendation. Core readers also normalize historical or externally written preferences.
 - Search settings gained a "default search mode" dropdown (Semantic / Keyword / Hybrid, default `hybrid`, reusing the existing preference key); dropdown width tuned to avoid Chinese truncation.
 - An already-open VTable search window receives a new initial query and `excludeItemId` through its controller instead of a stale hard-coded input ID. Reusing the window for “Find Related” therefore refreshes the query and still excludes the source item.
 - The About section displays the runtime plugin version passed by bootstrap and links to this fork's repository, `https://github.com/Einheriar/ZotSeek-U`; the version is not hard-coded in XHTML or locale resources.

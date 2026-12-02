@@ -12,6 +12,7 @@ import {
   CHUNK_STRATEGY_VERSION,
   PDF_SOURCE_IDENTITY_VERSION,
   getChunkOptionsFromPrefs,
+  getItemChunkLimit,
   getIndexingMode,
 } from '../utils/chunker';
 import { identityFromItem, localItemIDFromIdentity } from './identity-resolver';
@@ -32,7 +33,6 @@ import { modelInputPolicyFingerprint, resolveModelInputPolicy } from './model-in
 import { textExtractor } from './text-extractor';
 import { isModifiedAfterVerification } from '../utils/timestamp';
 import { normalizeStoredIndexingMode } from '../utils/indexing-mode';
-import { normalizeMaxChunksPerPaper } from '../utils/numeric-preferences';
 import {
   isItemExcludedFromIndex,
   readIndexExclusionPolicy,
@@ -86,6 +86,12 @@ type ContentSnapshot = {
   noteContentFingerprint: string;
   summaryChunkTexts: string[];
   noteChunkTexts: string[];
+};
+
+type ReconciliationSnapshot = {
+  configFingerprint: string;
+  quick: QuickSnapshot;
+  content?: ContentSnapshot;
 };
 
 type PurgeResult = {
@@ -357,7 +363,7 @@ export class AutoIndexManager {
   }
 
   private getConfigSnapshot(mode: FreshnessIndexingMode): IndexConfigSnapshot {
-    const maxChunks = getChunkOptionsFromPrefs(Zotero).maxChunks ?? 100;
+    const maxChunks = getItemChunkLimit(undefined, getChunkOptionsFromPrefs(Zotero).maxChunks);
     const policy = resolveModelInputPolicy(
       getActiveModel(),
       Zotero.Prefs.get('zotseek.maxTokens', true),
@@ -365,16 +371,21 @@ export class AutoIndexManager {
     return {
       indexContractVersion: 4,
       mode,
-      maxChunksPerPaper: normalizeMaxChunksPerPaper(maxChunks),
+      maxChunksPerPaper: maxChunks,
       chunkStrategyVersion: CHUNK_STRATEGY_VERSION,
       modelInputPolicy: modelInputPolicyFingerprint(policy),
       pdfSourceIdentityVersion: mode === 'full' ? PDF_SOURCE_IDENTITY_VERSION : 0,
     };
   }
 
-  /** Expose the frozen runtime contract so write paths can prove mode-only changes. */
-  public getConfigFingerprint(mode: FreshnessIndexingMode): string {
-    return serializeIndexConfigFingerprint(this.getConfigSnapshot(mode));
+  private getItemConfigSnapshot(config: IndexConfigSnapshot, itemType: unknown): IndexConfigSnapshot {
+    const maxChunksPerPaper = getItemChunkLimit(itemType, config.maxChunksPerPaper);
+    return maxChunksPerPaper === config.maxChunksPerPaper ? config : { ...config, maxChunksPerPaper };
+  }
+
+  /** Expose the active configuration for a particular item type. */
+  public getConfigFingerprint(mode: FreshnessIndexingMode, itemType?: string): string {
+    return serializeIndexConfigFingerprint(this.getItemConfigSnapshot(this.getConfigSnapshot(mode), itemType));
   }
 
   private isScopedParent(item: any): boolean {
@@ -501,7 +512,7 @@ export class AutoIndexManager {
     items: any[],
     successfulIds: number[],
     configFingerprint: string,
-    snapshots: Map<number, { quick: QuickSnapshot; content?: ContentSnapshot }>,
+    snapshots: Map<number, ReconciliationSnapshot>,
     mode: FreshnessIndexingMode,
     modelId: string,
   ): Promise<Set<number>> {
@@ -528,18 +539,18 @@ export class AutoIndexManager {
         const before = snapshots.get(item.id);
         const quick = await this.quickSnapshot(item, mode);
         const content = await this.contentSnapshot(item, quick, mode);
-        if (before && (
+        if (!before || this.getConfigFingerprint(mode, item.itemType) !== before.configFingerprint ||
           before.quick.metadataFingerprint !== quick.metadataFingerprint ||
           before.quick.noteStateFingerprint !== quick.noteStateFingerprint ||
           (before.content &&
             before.content.noteContentFingerprint !== content.noteContentFingerprint)
-        )) {
+        ) {
           // The write completed, but Zotero changed again while extraction or
           // embedding was running. Keep the parent dirty for the next pass.
           indexFreshnessTracker.markDirty(identity);
           continue;
         }
-        await this.persistFingerprint(item, quick, content, configFingerprint, modelId);
+        await this.persistFingerprint(item, quick, content, before.configFingerprint, modelId);
         indexFreshnessTracker.clearDirty(identity);
         persisted.add(item.id);
       } catch (error: any) {
@@ -714,22 +725,23 @@ export class AutoIndexManager {
         identity.itemKey,
         modelId,
       );
-      if (!stored && storedModeChanged) {
-        affected++;
-        rebuildRequired++;
+      const status = indexStatus.get(`${identity.libraryKey}|${identity.itemKey}`);
+      if (!stored) {
+        if (storedModeChanged || (item.itemType === 'book' && (!status || status.wasTruncated))) {
+          affected++;
+          rebuildRequired++;
+        }
         continue;
       }
-      if (!stored) continue;
       const configAssessment = assessIndexConfigFingerprint(
         stored.configFingerprint,
-        configSnapshot,
+        this.getItemConfigSnapshot(configSnapshot, item.itemType),
       );
       if (configAssessment === 'changed') {
         affected++;
         rebuildRequired++;
       } else if (configAssessment === 'max-chunks-increased') {
         affected++;
-        const status = indexStatus.get(`${identity.libraryKey}|${identity.itemKey}`);
         // Missing status cannot prove that selective baseline advancement is safe.
         if (!status || status.wasTruncated) rebuildRequired++;
       }
@@ -815,14 +827,14 @@ export class AutoIndexManager {
     const result = this.emptyResult();
     const mode = getIndexingMode(Zotero) as FreshnessIndexingMode;
     const configSnapshot = this.getConfigSnapshot(mode);
-    const configFingerprint = this.getConfigFingerprint(mode);
+    const configFingerprint = serializeIndexConfigFingerprint(configSnapshot);
     const modelId = getActiveModelId();
     const exclusionPolicy = readIndexExclusionPolicy(Zotero);
     const storedMode = typeof this.vectorStore.getMetadata === 'function'
       ? normalizeStoredIndexingMode(await this.vectorStore.getMetadata('indexingMode'))
       : undefined;
     const storedModeChanged = storedMode !== undefined && storedMode !== mode;
-    const snapshots = new Map<number, { quick: QuickSnapshot; content?: ContentSnapshot }>();
+    const snapshots = new Map<number, ReconciliationSnapshot>();
 
     try {
       const seen = new Set<string>();
@@ -899,16 +911,17 @@ export class AutoIndexManager {
         const item = items[index];
         const identity = identityFromItem(item)!;
         const identityKey = `${identity.libraryKey}\u0000${identity.itemKey}`;
+        const itemConfig = this.getItemConfigSnapshot(configSnapshot, item.itemType);
+        const itemConfigFingerprint = serializeIndexConfigFingerprint(itemConfig);
+        const quick = await this.quickSnapshot(item, mode);
+        const snapshot: ReconciliationSnapshot = { configFingerprint: itemConfigFingerprint, quick };
+        snapshots.set(item.id, snapshot);
 
         if (!indexed.has(identityKey)) {
-          const quick = await this.quickSnapshot(item, mode);
-          snapshots.set(item.id, { quick });
           newItems.push(item);
           continue;
         }
 
-        const quick = await this.quickSnapshot(item, mode);
-        snapshots.set(item.id, { quick });
         if (options.forceFull === true) {
           indexFreshnessTracker.markDirty(identity);
           rebuildItems.push(item);
@@ -919,7 +932,11 @@ export class AutoIndexManager {
           identity.itemKey,
           modelId,
         );
-        if (!storedFingerprint && storedModeChanged) {
+        const status = indexStatus.get(`${identity.libraryKey}|${identity.itemKey}`);
+        // A legacy truncated book cannot be baselined without running extraction
+        // under the new quota. Proven complete books still use the source check.
+        if (!storedFingerprint && (storedModeChanged ||
+            (item.itemType === 'book' && (!status || status.wasTruncated)))) {
           indexFreshnessTracker.markDirty(identity);
           rebuildItems.push(item);
           continue;
@@ -927,10 +944,9 @@ export class AutoIndexManager {
         const configAssessment = storedFingerprint
           ? assessIndexConfigFingerprint(
               storedFingerprint.configFingerprint,
-              configSnapshot,
+              itemConfig,
             )
           : null;
-        const status = indexStatus.get(`${identity.libraryKey}|${identity.itemKey}`);
         const requiresConfigRebuild =
           configAssessment === 'changed' ||
           (configAssessment === 'max-chunks-increased' &&
@@ -941,8 +957,8 @@ export class AutoIndexManager {
           // Legacy-equal and safe max-chunk increases still need normal
           // Metadata/Note checks before their config fingerprint can advance.
           configFingerprint: requiresConfigRebuild
-            ? configFingerprint
-            : (storedFingerprint?.configFingerprint || configFingerprint),
+            ? itemConfigFingerprint
+            : (storedFingerprint?.configFingerprint || itemConfigFingerprint),
           metadataFingerprint: quick.metadataFingerprint,
           noteStateFingerprint: quick.noteStateFingerprint,
           storedFingerprint,
@@ -950,7 +966,7 @@ export class AutoIndexManager {
 
         if (quickAssessment === 'current') {
           const configFingerprintNeedsUpgrade = !!storedFingerprint &&
-            storedFingerprint.configFingerprint !== configFingerprint;
+            storedFingerprint.configFingerprint !== itemConfigFingerprint;
           // Advance checkedAt only when the parent changed since verification,
           // avoiding writes for every unchanged item on every startup.
           if (persistFreshness && storedFingerprint &&
@@ -959,7 +975,7 @@ export class AutoIndexManager {
             try {
               await this.vectorStore.setStartupFingerprint({
                 ...storedFingerprint,
-                configFingerprint,
+                configFingerprint: itemConfigFingerprint,
                 metadataFingerprint: quick.metadataFingerprint,
                 noteStateFingerprint: quick.noteStateFingerprint,
                 checkedAt: new Date().toISOString(),
@@ -983,14 +999,14 @@ export class AutoIndexManager {
           rebuildItems.push(item);
         } else if (quickAssessment === 'note-state-changed' && storedFingerprint) {
           const content = await this.contentSnapshot(item, quick, mode);
-          snapshots.set(item.id, { quick, content });
+          snapshot.content = content;
           if (assessChangedNoteContent(storedFingerprint, content.noteContentFingerprint) === 'current') {
             if (persistFreshness) {
               const persisted = await this.persistFingerprintSafely(
                 item,
                 quick,
                 content,
-                configFingerprint,
+                itemConfigFingerprint,
                 modelId,
               );
               if (!persisted) {
@@ -1013,7 +1029,7 @@ export class AutoIndexManager {
           // Fingerprint-less indexes must be compared with the source text that
           // was actually embedded before a baseline can be trusted.
           const content = await this.contentSnapshot(item, quick, mode);
-          snapshots.set(item.id, { quick, content });
+          snapshot.content = content;
           const stored = await this.storedSourceTexts(identity);
           const assessment = assessStoredSourceTexts(stored, {
             summary: content.summaryChunkTexts,
@@ -1032,7 +1048,7 @@ export class AutoIndexManager {
                 item,
                 quick,
                 content,
-                configFingerprint,
+                itemConfigFingerprint,
                 modelId,
               );
               if (!persisted) {

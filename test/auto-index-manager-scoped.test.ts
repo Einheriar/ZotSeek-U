@@ -9,6 +9,7 @@ import {
   metadataFingerprint,
   noteContentFingerprint,
   noteStateFingerprint,
+  parseIndexConfigFingerprint,
 } from '../src/core/index-freshness';
 import { modelInputPolicyFingerprint, resolveModelInputPolicy } from '../src/core/model-input-policy';
 import { getActiveModel } from '../src/core/model-registry';
@@ -72,6 +73,65 @@ describe('scoped index reconciliation', () => {
     const snapshot = (autoIndexManager as any).getConfigSnapshot('notes');
     assert.equal(runtimeMaxChunks, 1);
     assert.equal(snapshot.maxChunksPerPaper, runtimeMaxChunks);
+  });
+
+  test('upgrades only eligible whole books to the internal quota', async () => {
+    const zotero = installZoteroStub({
+      'zotseek.indexingMode': 'abstract',
+      'zotseek.embeddingModel': 'multilingual-e5-base',
+      'zotseek.maxChunksPerPaper': 100,
+      'zotseek.excludeBooks': false,
+      'zotseek.excludeTag': 'exclude-fixture',
+    });
+    const items = ['book', 'book', 'book', 'journalArticle', 'bookSection', 'book', 'book']
+      .map((itemType, index) => ({ ...createPaper(index + 1), itemType }));
+    items[6].tags.push({ tag: 'exclude-fixture' });
+    const baseConfig = autoIndexManager.getConfigFingerprint('abstract');
+    const emptyNotes = noteStateFingerprint([], 'abstract');
+    // Items 3 and 6 represent an older truncated index without a fingerprint
+    // and a new book without an index, respectively.
+    const fingerprints = new Map([items[0], items[1], items[3], items[4]].map(item => [item.key, {
+      libraryKey: 'user', itemKey: item.key, modelId: 'multilingual-e5-base',
+      configFingerprint: baseConfig,
+      metadataFingerprint: metadataFingerprint(item),
+      noteStateFingerprint: emptyNotes,
+      noteContentFingerprint: noteContentFingerprint([], 'abstract'),
+      checkedAt: '2026-08-31T00:00:00Z',
+    }]));
+    const indexEntries = items.slice(0, 5).map(item => ({ libraryKey: 'user', itemKey: item.key }));
+    const truncatedKeys = new Set([items[0].key, items[2].key, items[3].key, items[4].key]);
+    zotero.Libraries = { userLibraryID: 1, get: () => ({ libraryID: 1, libraryType: 'user' }) };
+    autoIndexManager.setVectorStore({
+      getIndexedIdentities: async () => indexEntries,
+      getIndexStatusByIdentity: async () => new Map(indexEntries.map(({ itemKey }) => [
+        `user|${itemKey}`, { wasTruncated: truncatedKeys.has(itemKey) },
+      ])),
+      getStartupFingerprint: async (_libraryKey: string, itemKey: string) => fingerprints.get(itemKey),
+      setStartupFingerprint: async (fingerprint: StartupFingerprint) => fingerprints.set(fingerprint.itemKey, fingerprint),
+    });
+    const before = await (autoIndexManager as any).inspectStartupConfigChanges(items);
+    assert.deepEqual(before, { affected: 3, rebuildRequired: 2, checked: 6 });
+
+    const original = textExtractor.extractChunksFromItem;
+    textExtractor.extractChunksFromItem = async () => null;
+    try {
+      const reconciled = await autoIndexManager.reconcileItems(items, {
+        fullIndexCallback: async candidates => {
+          assert.deepEqual(candidates.map(item => item.id), [6, 1, 3]);
+          return candidates.map(item => item.id);
+        },
+        noteIndexCallback: async () => assert.fail('no notes changed'),
+      });
+      assert.equal(reconciled.failed, 0);
+      assert.equal(reconciled.indexedNew, 1);
+      assert.equal(reconciled.rebuilt, 2);
+      assert.equal(reconciled.baselined, 1);
+      assert.deepEqual(items.map(item => parseIndexConfigFingerprint(
+        fingerprints.get(item.key)?.configFingerprint ?? '',
+      )?.maxChunksPerPaper), [500, 500, 500, 100, 100, 500, undefined]);
+    } finally {
+      textExtractor.extractChunksFromItem = original;
+    }
   });
 
   test('rebuilds only truncated papers when maxChunksPerPaper is increased', async () => {
