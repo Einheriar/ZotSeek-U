@@ -237,6 +237,8 @@ Index identities **already indexed** that come to match `excludeTag` / `excludeB
 
 ## 10. MCP/REST Extensions [Shipped]
 
+MCP `search` accepts the optional boolean `exclude_books` to override whole-book eligibility for one search. Omission follows ZotSeek settings. Explicit exclusion applies before candidate limits, covers child Notes attached to books, and keeps separate book sections eligible. The parameter is exposed on the MCP entry point, using the existing index and BM25 corpus statistics.
+
 MCP tool descriptions add general evidence-assessment reminders: retain the user's research objects, relationships and material constraints when judging results; verify passages supporting key claims before near-duplicate queries; distinguish direct source claims, studies reported by a review, and the agent's own inference; and do not guess missing or conflicting bibliographic details. These reminders add no parameters and do not implement an automatic research workflow inside the tools.
 
 Explicit Keyword now adopts the K50 selected in REPORT66: the top 50 Quick and BM25 results are combined by equal RRF (k=10); BM25 sources follow indexing mode and eligibility precedes top-K. No semantic model is called. UI and MCP/REST share this path: API `score` is raw Q/L RRF, whereas UI percentages are relative scores normalized to the query's best result. Paper Hybrid's formula is unchanged.

@@ -247,3 +247,68 @@ test('explicit collection candidates reach semantic and passage ranking before t
   assert.ok(conditions.some(([field]) => field === 'collectionID'));
   assert.ok(conditions.some(([field]) => field === 'recursive'));
 });
+
+test('request book eligibility applies before semantic, passage and BM25 limits', async () => {
+  const z = installZoteroStub({ 'zotseek.excludeBooks': true });
+  z.Libraries = { userLibraryID: 1, get: () => ({ libraryType: 'user' }) };
+  const items = ['book', 'bookSection', 'journalArticle'].map((itemType, index) => ({
+    id: index + 1, key: `ITEM000${index + 1}`, libraryID: 1, itemType,
+    isRegularItem: () => true, isNote: () => false, getField: () => '', getCreators: () => [],
+  }));
+  z.Items = { get: (id: number) => items[id - 1], getAsync: async (ids: number[]) => ids.map(id => items[id - 1]) };
+  z.Search = class { addCondition() {} async search() { return []; } };
+  const chunks = items.flatMap(item => Array.from({ length: item.id === 1 ? 10 : 1 }, (_, index) => ({
+    itemPk: item.id, itemId: item.id, itemKey: item.key, libraryKey: 'user', libraryId: 1,
+    chunkIndex: index, textSource: 'content' as const, pageNumber: index + 1,
+    embedding: new Float32Array([1 - item.id / 10, 0]), modelId: getActiveModelId(),
+  })));
+  const semantic = new SearchEngine({ isReady: () => true, embedQuery: async () => ({ embedding: [1, 0] }) } as any);
+  (semantic as any).store = {
+    isReady: () => true,
+    getAllCached: async () => chunks,
+    getChunkTexts: async () => new Map(),
+    searchText: async (_query: string, options: any) => chunks.filter((row, index) => row.chunkIndex === 0 &&
+      options.candidateFilter(row)).slice(0, options.limit).map(row => ({ ...row, score: 1 })),
+  };
+  const hybrid = new HybridSearchEngine(semantic) as any;
+  hybrid.identityNavigationSearch = async () => ({ matched: false, results: [] });
+  hybrid.populateItemMetadata = async () => {};
+  for (const search of [
+    { mode: 'semantic' }, { mode: 'semantic', returnAllChunks: true },
+    { mode: 'hybrid' }, { mode: 'hybrid', returnAllChunks: true }, { mode: 'keyword' },
+  ]) {
+    const options = { ...search, indexingMode: 'full', minSimilarity: 0, semanticTopK: 1, keywordTopK: 1, finalTopK: 1 };
+    const [exclude, include] = await Promise.all([
+      hybrid.search('topic', { ...options, excludeBooks: true }),
+      hybrid.search('topic', { ...options, excludeBooks: false }),
+    ]);
+    assert.equal(exclude[0]?.itemId, 2, JSON.stringify(search));
+    assert.equal(include[0]?.itemId, 1, JSON.stringify(search));
+  }
+  assert.equal(z.Prefs.get('zotseek.excludeBooks'), true);
+});
+
+test('excluded books and their child Notes do not consume Quick Search slots', async () => {
+  const z = installZoteroStub({ 'zotseek.excludeBooks': false });
+  z.Libraries = { userLibraryID: 1, get: () => ({ libraryType: 'user' }) };
+  const book = { id: 1, key: 'BOOK0001', libraryID: 1, itemType: 'book', isRegularItem: () => true,
+    isNote: () => false, getField: () => 'Book', getCreators: () => [] };
+  const article = { ...book, id: 2, key: 'ITEM0002', itemType: 'journalArticle', getField: () => 'Article' };
+  const notes = [3, 4].map(id => ({ id, parentID: 1, isNote: () => true, getNote: () => '<p>target match</p>' }));
+  const items = [book, article, ...notes];
+  z.Items = { get: (id: number) => items[id - 1], getAsync: async (ids: number[]) => ids.map(id => items[id - 1]) };
+  const bookConditions: string[][] = [];
+  z.Search = class {
+    addCondition(...condition: string[]) { if (condition[2] === 'book') bookConditions.push(condition); }
+    async search() { return [3, 4, 2]; }
+  };
+  const engine = new HybridSearchEngine({ searchIndexedText: async () => [] } as any) as any;
+  engine.populateItemMetadata = async () => {};
+  const options = { mode: 'keyword', keywordTopK: 1, finalTopK: 1 };
+  const exclude = await engine.search('target', { ...options, excludeBooks: true });
+  const inherited = await engine.search('target', options);
+  assert.equal(exclude[0]?.itemId, 2);
+  assert.equal(inherited[0]?.itemId, 1);
+  assert.deepEqual(bookConditions, [['itemType', 'isNot', 'book']]);
+  assert.equal(z.Prefs.get('zotseek.excludeBooks'), false);
+});

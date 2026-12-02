@@ -109,6 +109,7 @@ export interface HybridSearchOptions {
   collectionId?: number;      // Limit to collection
   includeSubcollections?: boolean; // Existing UI callers remain direct-only unless explicit
   libraryId?: number;         // Limit to library
+  excludeBooks?: boolean;     // Override the search preference for this request
   candidateFilter?: (identity: { libraryKey: string; itemKey: string; itemId?: number }) => boolean;
   candidateFilterKey?: string; // Stable cache discriminator for the resolved candidate scope
 
@@ -134,14 +135,14 @@ type ResolvedHybridSearchOptions = Required<Omit<
   HybridSearchOptions,
   'collectionId' | 'libraryId' | 'mode' | 'indexingMode' |
   'semanticTextSources' | 'keywordTextSources' | 'candidateFilter' |
-  'candidateFilterKey' | 'postFilter'
+  'candidateFilterKey' | 'postFilter' | 'excludeBooks'
 >> & HybridSearchOptions;
 
 const DEFAULT_OPTIONS: Required<Omit<
   HybridSearchOptions,
   'collectionId' | 'libraryId' | 'mode' | 'indexingMode' |
   'semanticTextSources' | 'keywordTextSources' | 'candidateFilter' |
-  'candidateFilterKey' | 'postFilter'
+  'candidateFilterKey' | 'postFilter' | 'excludeBooks'
 >> = {
   semanticTopK: 50,
   keywordTopK: 50,
@@ -228,6 +229,10 @@ function stablePassageKey(result: HybridSearchResult): string {
   return `${stableRankingKey(result)}|chunk:${result.chunkIndex ?? 0}`;
 }
 
+function shouldExcludeBooks(opts: HybridSearchOptions): boolean {
+  return opts.excludeBooks ?? Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
+}
+
 interface ItemBatchEntry {
   item: any | null;
   failed: boolean;
@@ -272,6 +277,51 @@ async function getItemsBatch(ids: Array<number | undefined>): Promise<Map<number
     }));
     return entries;
   }
+}
+
+interface QuickSearchMatch {
+  item: any;
+  matchedItem: any;
+  isNoteMatch: boolean;
+}
+
+async function getQuickSearchMatches(
+  itemIds: number[], limit: number, excludeBooksBeforeLimit: boolean,
+): Promise<QuickSearchMatch[]> {
+  const matches: QuickSearchMatch[] = [];
+  for (let offset = 0; offset < itemIds.length && matches.length < limit; offset += limit) {
+    const ids = itemIds.slice(offset, offset + limit);
+    const matchedItems = await getItemsBatch(ids);
+    const noteParents = new Map<number, number>();
+    for (const id of ids) {
+      try {
+        const item = matchedItems.get(id)?.item;
+        if (item?.isNote?.()) noteParents.set(id, Number(item.parentID));
+      } catch {
+        matchedItems.delete(id);
+      }
+    }
+    const parents = await getItemsBatch([...noteParents.values()].filter(id => id > 0));
+    for (const id of ids) {
+      try {
+        const matchedItem = matchedItems.get(id)?.item;
+        if (!matchedItem) continue;
+        const parentId = noteParents.get(id);
+        const isNoteMatch = parentId !== undefined;
+        const item = isNoteMatch ? parents.get(parentId)?.item : matchedItem;
+        if (!item || (isNoteMatch && !item.isRegularItem?.())) continue;
+        if (excludeBooksBeforeLimit && item.itemType === 'book') continue;
+        matches.push({ item, matchedItem, isNoteMatch });
+        if (matches.length === limit) break;
+      } catch {
+        // Skip unreadable matches without affecting the remaining candidates.
+      }
+    }
+    // Zotero's item-type condition sees Notes, not their parent. Refill an
+    // explicit exclusion after resolving parents so book Notes use no slots.
+    if (!excludeBooksBeforeLimit) break;
+  }
+  return matches;
 }
 
 /**
@@ -481,7 +531,7 @@ export class HybridSearchEngine {
     opts: ResolvedHybridSearchOptions,
   ): Promise<IdentityNavigationOutcome> {
     const totalStartedAt = Date.now();
-    const excludeBooks = Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
+    const excludeBooks = shouldExcludeBooks(opts);
     const buildMetrics = { searchMs: 0, metadataLoadMs: 0, filterMs: 0, itemIds: 0 };
     const cacheStartedAt = Date.now();
     const cached = await metadataIdentityCache.getOrBuild({
@@ -632,7 +682,7 @@ export class HybridSearchEngine {
       const itemIds = await search.search().catch(() => []);
       searchMs = Date.now() - searchStartedAt;
       itemIdCount = itemIds.length;
-      const excludeBooks = Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
+      const excludeBooks = shouldExcludeBooks(opts);
       const candidates: IdentityNavigationCandidate[] = [];
       // Identity and author-set semantics require the complete metadata match
       // set. Bulk resolution avoids an N-round-trip loop and lets the final
@@ -885,7 +935,7 @@ export class HybridSearchEngine {
       });
       return {
         results: await this.filterAndMapSemanticResults(
-          pass.resultsByPartition.get('default') ?? [],
+          pass.resultsByPartition.get('default') ?? [], opts,
         ),
         scores: pass.scoresByPartition.get('default') ?? new Map(),
       };
@@ -915,7 +965,7 @@ export class HybridSearchEngine {
         candidateFilter: this.scopedCandidateEligibility(opts),
       });
 
-      return this.filterAndMapSemanticResults(results);
+      return this.filterAndMapSemanticResults(results, opts);
     } catch (error) {
       if ((error as any)?.code === 'SERVER_MODEL_NOT_READY') throw error;
       this.logger.error('Semantic search failed:', error);
@@ -942,7 +992,7 @@ export class HybridSearchEngine {
       const mappedEntries = await Promise.all(partitions.map(async partition => [
         partition.key,
         await this.filterAndMapSemanticResults(
-          pass.resultsByPartition.get(partition.key) ?? [],
+          pass.resultsByPartition.get(partition.key) ?? [], opts,
         ),
       ] as const));
       return {
@@ -959,20 +1009,21 @@ export class HybridSearchEngine {
     }
   }
 
-  private async filterAndMapSemanticResults(results: SearchResult[]): Promise<SemanticSearchHit[]> {
+  private async filterAndMapSemanticResults(
+    results: SearchResult[], opts: ResolvedHybridSearchOptions,
+  ): Promise<SemanticSearchHit[]> {
     // Hybrid search needs a local item for keyword merging and navigation.
     let filteredResults = results.filter(
       (r): r is SearchResult & { itemId: number } => r.itemId !== undefined
     );
 
-    const excludeBooks = Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
-    if (excludeBooks) {
+    if (shouldExcludeBooks(opts)) {
       const itemsById = await getItemsBatch(filteredResults.map(r => r.itemId));
       const kept: typeof filteredResults = [];
       for (const r of filteredResults) {
         const entry = itemsById.get(r.itemId);
-        // Retain the established fail-open behavior for per-item lookup errors.
-        if (entry?.failed) kept.push(r);
+        // Only a request without an explicit exclusion retains legacy fail-open behavior.
+        if (entry?.failed && opts.excludeBooks !== true) kept.push(r);
         else if (entry?.item && entry.item.itemType !== 'book') kept.push(r);
       }
       filteredResults = kept;
@@ -996,7 +1047,7 @@ export class HybridSearchEngine {
   /** Cache live eligibility once per identity for this query, not per chunk. */
   private candidateEligibility(opts: ResolvedHybridSearchOptions) {
     const answers = new Map<string, boolean>();
-    const excludeBooks = Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
+    const excludeBooks = shouldExcludeBooks(opts);
     return (identity: { libraryKey: string; itemKey: string; itemId?: number }): boolean => {
       const key = stableRankingKey(identity);
       if (answers.has(key)) return answers.get(key)!;
@@ -1010,7 +1061,7 @@ export class HybridSearchEngine {
       const collectionEligible = !opts.collectionId ? true : opts.candidateFilter
         ? customEligible
         : !!Zotero.Collections.get(opts.collectionId)?.hasItem(item?.id);
-      const eligible = missing ? !opts.collectionId && !opts.candidateFilter :
+      const eligible = missing ? opts.excludeBooks !== true && !opts.collectionId && !opts.candidateFilter :
         !!item.isRegularItem?.() && !(excludeBooks && item.itemType === 'book') &&
         (opts.libraryId === undefined || item.libraryID === opts.libraryId) &&
         collectionEligible && customEligible;
@@ -1021,7 +1072,7 @@ export class HybridSearchEngine {
 
   /** Preserve unscoped legacy mode behavior while enforcing explicit scopes before top-K. */
   private scopedCandidateEligibility(opts: ResolvedHybridSearchOptions) {
-    return opts.collectionId || opts.candidateFilter
+    return opts.collectionId || opts.candidateFilter || opts.excludeBooks === true
       ? this.candidateEligibility(opts)
       : undefined;
   }
@@ -1056,9 +1107,7 @@ export class HybridSearchEngine {
     fuseChannels = false,
   ): Promise<KeywordSearchHit[]> {
     try {
-      const eligibility = fuseChannels || opts.collectionId || opts.candidateFilter
-        ? this.candidateEligibility(opts)
-        : undefined;
+      const eligibility = fuseChannels ? this.candidateEligibility(opts) : this.scopedCandidateEligibility(opts);
       // Search ZotSeek's own stored chunks as well as Zotero metadata. This is
       // the reliable path for exact text inside child notes, because Zotero's
       // quicksearch does not consistently promote a matching note to its parent.
@@ -1091,8 +1140,7 @@ export class HybridSearchEngine {
       // included and mapped to their parent bibliographic item below.
       search.addCondition('itemType', 'isNot', 'attachment');
 
-      // Exclude books if preference is set
-      const excludeBooks = Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
+      const excludeBooks = shouldExcludeBooks(opts);
       if (excludeBooks) {
         search.addCondition('itemType', 'isNot', 'book');
       }
@@ -1111,47 +1159,15 @@ export class HybridSearchEngine {
       // Score each result based on match quality
       const scoredResults = new Map<string, KeywordSearchHit>();
 
-      const quicksearchItemIds = itemIds.slice(0, opts.keywordTopK * 2); // Get more to allow reranking
-      const matchedItems = await getItemsBatch(quicksearchItemIds);
-      const noteParentIds: number[] = [];
-      for (const itemId of quicksearchItemIds) {
-        const matchedItem = matchedItems.get(itemId)?.item;
+      const quickMatches = await getQuickSearchMatches(itemIds, opts.keywordTopK * 2, opts.excludeBooks === true);
+      for (const { item, matchedItem, isNoteMatch } of quickMatches) {
         try {
-          if (matchedItem?.isNote?.()) {
-            const parentID = Number(matchedItem.parentID);
-            if (Number.isFinite(parentID) && parentID > 0) noteParentIds.push(parentID);
-          }
-        } catch {
-          // The original per-item loop skipped this result if isNote failed.
-        }
-      }
-      const parentItems = await getItemsBatch(noteParentIds);
-
-      for (const itemId of quicksearchItemIds) {
-        try {
-          const matchedEntry = matchedItems.get(itemId);
-          if (!matchedEntry || matchedEntry.failed || !matchedEntry.item) continue;
-          const matchedItem = matchedEntry.item;
-
-          const isNoteMatch = !!matchedItem.isNote?.();
-          let item = matchedItem;
-          let noteText = '';
-
-          if (isNoteMatch) {
-            const parentID = Number(matchedItem.parentID);
-            if (!Number.isFinite(parentID) || parentID <= 0) continue;
-
-            const parentEntry = parentItems.get(parentID);
-            if (!parentEntry || parentEntry.failed) continue;
-            item = parentEntry.item;
-            if (!item?.isRegularItem?.()) continue;
-            noteText = noteHTMLToStructuredText(matchedItem.getNote?.() || '').filteredText;
-          }
-
           if (excludeBooks && item.itemType === 'book') continue;
 
           if (eligibility && !eligibility({ ...identityFromItem(item)!, itemId: item.id })) continue;
 
+          const noteText = isNoteMatch
+            ? noteHTMLToStructuredText(matchedItem.getNote?.() || '').filteredText : '';
           let score = 0.5; // Base score
 
           // Title matching
@@ -1229,7 +1245,7 @@ export class HybridSearchEngine {
             scoredResults.set(stableRankingKey(hit), hit);
           }
         } catch (e) {
-          this.logger.debug(`Could not score keyword result ${itemId}: ${e}`);
+          this.logger.debug(`Could not score keyword result ${matchedItem.id}: ${e}`);
         }
       }
 
@@ -1252,6 +1268,7 @@ export class HybridSearchEngine {
           const liveIdentity = identityFromItem(item);
           if (!item || item.deleted || (item.key && item.key !== match.itemKey) ||
               (liveIdentity && liveIdentity.libraryKey !== match.libraryKey)) {
+            if (opts.excludeBooks === true) continue;
             // Preserve the stale hit as an explicit error, never as a local-ID
             // alias for a different paper. No real-time deletion index is needed.
             scoredResults.set(stableRankingKey(match), {

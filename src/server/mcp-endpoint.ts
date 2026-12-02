@@ -101,6 +101,11 @@ const TOOL_DEFINITIONS = [
           description:
             'With collection_key, include all descendant collections by default. Set false for direct members only.',
         },
+        exclude_books: {
+          type: 'boolean',
+          description:
+            'For this search only: true excludes whole-book items, false allows them, and omission follows ZotSeek settings. Book sections remain eligible. This does not build an index.',
+        },
         filter: {
           type: 'object',
           description:

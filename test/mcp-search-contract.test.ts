@@ -72,6 +72,8 @@ test('initialize exposes soft workflow instructions while tools retain concise s
   assert.equal(search.inputSchema.properties.max_results.default, 10);
   assert.equal(search.inputSchema.properties.max_results.maximum, 100);
   assert.equal(search.inputSchema.properties.include_subcollections.default, true);
+  assert.equal(search.inputSchema.properties.exclude_books.type, 'boolean');
+  assert.equal('default' in search.inputSchema.properties.exclude_books, false);
   assert.ok(search.inputSchema.properties.filter.properties.tag);
   assert.match(search.description, /hybrid\/papers and 10 results/);
   assert.match(search.description, /missing angle/);
@@ -90,6 +92,39 @@ test('initialize exposes soft workflow instructions while tools retain concise s
   assert.ok(item.description.length < 900);
   const libraryMap = response.result.tools.find((t: any) => t.name === 'get_library_map');
   assert.match(libraryMap.description, /complete live collection tree/);
+});
+
+test('MCP forwards both book overrides without changing the default or exposing them on REST', async () => {
+  const z = installZoteroStub({ 'zotseek.excludeBooks': true });
+  const originalSearch = HybridSearchEngine.prototype.search;
+  const originalSmart = HybridSearchEngine.prototype.smartSearch;
+  const seen = new Map<string, boolean | undefined>();
+  const search: typeof originalSearch = async (query, options) => {
+    seen.set(query, options?.excludeBooks);
+    return [];
+  };
+  HybridSearchEngine.prototype.search = search;
+  HybridSearchEngine.prototype.smartSearch = search;
+  try {
+    const responses = await Promise.all([true, false, undefined].map(exclude_books => rpc('tools/call', {
+      name: 'search', arguments: { query: String(exclude_books), exclude_books },
+    })));
+    assert.ok(responses.every(response => !response.result.isError));
+    assert.deepEqual([...seen.entries()].sort(), [['false', false], ['true', true], ['undefined', undefined]]);
+    for (const exclude_books of ['false', null, 0]) {
+      const invalid = await rpc('tools/call', { name: 'search', arguments: { query: 'invalid', exclude_books } });
+      assert.equal(invalid.result.isError, true);
+      assert.match(invalid.result.content[0].text, /exclude_books must be a boolean/);
+    }
+    assert.ok(!seen.has('invalid'));
+    await handleSearchRequest({ headers: {}, searchParams: new URLSearchParams('q=rest&excludeBooks=false') });
+    assert.ok(seen.has('rest'));
+    assert.equal(seen.get('rest'), undefined);
+    assert.equal(z.Prefs.get('zotseek.excludeBooks'), true);
+  } finally {
+    HybridSearchEngine.prototype.search = originalSearch;
+    HybridSearchEngine.prototype.smartSearch = originalSmart;
+  }
 });
 
 test('MCP and REST library maps include nested and empty collections in the requested library', async () => {

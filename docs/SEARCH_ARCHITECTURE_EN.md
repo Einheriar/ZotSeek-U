@@ -53,6 +53,8 @@ MCP/REST can also scope search with stable `library_key + collection_key` values
 
 Structured filtering has a fixed order: **live library/collection scope → bounded candidates and ranking for the selected mode → live year/journal/author/tag filtering → `max_results` truncation**. Filtering preserves relative order and does not expand candidate depth: paper Hybrid inspects S50∪K50, Semantic S50, Keyword K50, and identity navigation its complete identity match set; passages filter their existing compatibility candidates. A lower-ranked matching candidate can therefore fill a slot vacated by an earlier mismatch, but no paper outside the existing candidate pool is searched as a replacement. `tag` matches one complete NFC-normalized tag case-sensitively; `exact` changes substring versus whole-value matching for journal/author only and does not affect tag semantics.
 
+The optional MCP `search` boolean `exclude_books` overrides whole-book eligibility for one request. Omission follows the preference. Explicit exclusion applies before candidate limits in the semantic scan, BM25, Quick Search and identity navigation. Book sections retain regular-item eligibility, and child Notes follow their parent book's eligibility. The request uses the existing index and shared BM25 corpus statistics.
+
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                  SEARCH ARCHITECTURE OVERVIEW (ZotSeek-U)                   │

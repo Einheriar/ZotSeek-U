@@ -143,6 +143,8 @@ export interface SearchToolArgs {
   collection_key?: string;
   /** Include every descendant collection. Valid only with collection_key; defaults to true. */
   include_subcollections?: boolean;
+  /** Override whole-book eligibility for this search. The MCP adapter exposes this option. */
+  exclude_books?: boolean;
   filter?: SearchResultFilter;
 }
 
@@ -840,6 +842,9 @@ export async function runSearchTool(args: SearchToolArgs): Promise<{ results: To
   if (!args || typeof args.query !== 'string' || !args.query.trim()) {
     throw new Error('search: "query" is required and must be a non-empty string');
   }
+  if (args.exclude_books !== undefined && typeof args.exclude_books !== 'boolean') {
+    throw new Error('search: exclude_books must be a boolean');
+  }
   const finalTopK = clampInt(args.max_results, 1, 100, 10);
   const filter = validateSearchFilter(args.filter);
   const mode: SearchMode = args.mode && VALID_MODES.includes(args.mode) ? args.mode : 'hybrid';
@@ -859,6 +864,7 @@ export async function runSearchTool(args: SearchToolArgs): Promise<{ results: To
     Zotero.Prefs.get('zotseek.indexingMode', true)
   );
   const options: any = { mode, finalTopK, returnAllChunks, minSimilarity, indexingMode };
+  if (args.exclude_books !== undefined) options.excludeBooks = args.exclude_books;
   if (libraryId !== undefined) {
     options.libraryId = libraryId;
   }
