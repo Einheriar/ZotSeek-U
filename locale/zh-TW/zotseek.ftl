@@ -207,7 +207,7 @@ zotseek-pref-recommended = ✓ 建議
 zotseek-pref-updateIndexDesc = 新增缺少的項目，更新中繼資料、筆記或索引設定已變更的項目，略過未變更項目，並移除已從 Zotero 刪除或目前遭索引規則排除的記錄。索引設定變更可能會使用目前設定重新計算現有項目。
 zotseek-pref-rebuildIndex =
     .label = 重建索引
-zotseek-pref-rebuildIndexDesc = 清除目前模型的索引，並以目前設定重新索引所有項目。變更索引模式或分塊策略，或需要完整重新索引時使用。
+zotseek-pref-rebuildIndexDesc = 完整重建目前模型的索引。確認前會顯示清理和重建範圍，以及手動補入的 OCR 可能受到的影響。
 zotseek-pref-clearIndex =
     .label = 清除索引
 zotseek-pref-dangerZone = 危險區域
@@ -369,7 +369,8 @@ zotseek-indexing-clearedMsg = 已成功清除索引。
     現在可以重新索引您的文獻庫。
 zotseek-indexing-rebuildTitle = 重建 ZotSeek 索引
 zotseek-indexing-rebuildConfirmTitle = 重建 ZotSeek 索引
-zotseek-indexing-rebuildConfirmMsg = 這會刪除目前模型已儲存的 Embedding，並以目前設定重建該模型索引；其他模型索引會保留。
+zotseek-indexing-rebuildConfirmMsg = 將先清除目前模型在所有文庫（個人庫和群組庫）中的索引，再重建{ $scope }中約 { $count } 個項目的索引。其他模型的索引會保留。
+zotseek-indexing-rebuildOcrNotice = 全文重建預設從 PDF 檔案擷取正文。先前從 OCR 快取手動匯入的文字，即使快取和備份仍在，也可能從 ZotSeek 搜尋結果中消失。
 zotseek-indexing-rebuildConfirmButton = 重建索引
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek 偵測到目前模型的索引使用舊版分塊策略。
     現有索引仍可搜尋，但背景增量更新已暫停，以免混用新舊分塊。請在「設定」中使用「重建索引」執行完整重建。關閉此通知不會開始重建或修改現有索引。
@@ -392,10 +393,14 @@ zotseek-indexing-confirmCancel = 取消
 zotseek-indexing-scopeUser = 您的個人文獻庫
 zotseek-indexing-scopeAll = 您的所有文獻庫（個人 + 群組）
 zotseek-indexing-configChangeTitle = ZotSeek — 索引設定已變更
-zotseek-indexing-configChangeMessage = { $scope }中有 { $affected } 個已索引項目的設定記錄需要更新；其中 { $rebuildRequired } 個項目必須重新計算 Embedding，其餘只需更新設定記錄。在您選擇前，ZotSeek 不會刪除記錄、更新指紋或寫入 Embedding。這次啟動檢查應如何繼續？
-zotseek-indexing-configChangeUpdate = 檢查並更新索引
-zotseek-indexing-configChangeRebuild = 重建索引
-zotseek-indexing-configChangeCancel = 取消
+zotseek-indexing-configChangeMessage =
+    { $scope }中有 { $affected } 個已索引項目的設定記錄需要更新。
+    { $rebuildRequired ->
+        [0] 這次設定變更無須重新計算向量。
+       *[other] 這次設定變更需要重新處理 { $rebuildRequired } 個既有項目，可能會重新計算向量。
+    }
+    檢查也會處理新增、內容變更和符合清理條件的項目。
+zotseek-indexing-configChangeLater = 稍後
 zotseek-resume-title = ZotSeek — 繼續索引
 zotseek-resume-message = 上一次索引工作遭到中斷。ZotSeek 將重新檢查{ $scope }中的全部 { $count } 個項目，並繼續未完成或失敗的更新。已是最新狀態的項目會被略過。如果取消，本次啟動也會略過自動索引維護。現在繼續嗎？
 zotseek-resume-confirm = 繼續索引
@@ -483,9 +488,9 @@ zotseek-prefs-group-maintenance = 整合與維護
 zotseek-prefs-exclusions = 排除項目
 zotseek-pref-embeddingModelTitle = Embedding 模型
 zotseek-pref-manageModelsTitle = 管理已安裝的模型
-zotseek-indexing-cloudRebuildConfirmTitle = 重建 Cloud 索引？
-zotseek-indexing-cloudRebuildConfirmMsg = 預計將把 { $scope } 中的 { $count } 篇文獻傳送給已設定的雲端供應商，並可能產生供應商費用。每篇文獻成功完成替換前，現有完整索引都會保留。是否繼續？
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = 目前 Cloud 索引使用舊版分塊策略。必須先刪除其現有 Embedding，再把 { $scope } 中約 { $count } 篇文獻重新傳送給雲端供應商，並可能產生供應商費用；其他模型索引會保留。是否繼續？
+zotseek-indexing-cloudRebuildConfirmTitle = 重建雲端索引？
+zotseek-indexing-cloudRebuildConfirmMsg = 將重建{ $scope }中約 { $count } 個項目的索引。每個項目成功後才會取代該項目的舊索引。索引文字會傳送給已設定的雲端供應商，可能產生費用。
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = 目前的雲端索引使用舊版分塊策略。將先清除目前模型在所有文庫（個人庫和群組庫）中的索引，再重建{ $scope }中約 { $count } 個項目的索引。索引文字會傳送給已設定的雲端供應商，可能產生費用。其他模型的索引會保留。
 
 ## 文獻簡報設定
 

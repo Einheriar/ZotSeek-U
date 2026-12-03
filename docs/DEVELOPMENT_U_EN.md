@@ -212,10 +212,10 @@ Idle compaction skips active searches. A new query arriving after compaction has
 The preferences pane converged to three buttons whose semantics match the actual behavior:
 
 - **Check and update index** (daily main operation): adds missing items, replaces items whose content or configuration changed, skips unchanged ones, and purges index identities that disappeared from Zotero; supports failure retry and resumable checkpoints.
-- **Rebuild index** (destructive): clears first, then rebuilds the confirmed scope completely.
+- **Rebuild index**: starts from Maintenance and Repair in preferences. The confirmation gives the clearing and rebuilding scopes separately. Local models, local inference servers, and cloud chunking-strategy migrations clear the active model’s index across all libraries before rebuilding the selected scope. Routine cloud rebuilds replace each item after it succeeds. The confirmation explains potential cloud charges and that text manually indexed from an OCR cache can disappear from search.
 - **Clear index** (dangerous): deletes without rebuilding.
 
-The "run incremental sync now" button was removed; at startup, a configuration-fingerprint mismatch raises a three-way "check and update / rebuild / cancel" prompt where cancel performs zero writes. Context-menu entries are limited to "check and update selected items / current collection" and reuse the same freshness fingerprints as startup reconciliation.
+At startup, a configuration-fingerprint mismatch offers Check and Update or Later. The prompt explains whether the settings change requires reprocessing existing items. The check also handles new items, content changes, and index records due for removal. Choosing Later or closing the dialog skips the current startup reconciliation. The context-menu entries for selected items and the current collection share the startup freshness checks.
 
 Every explicit index write/delete operation and startup/background reconciliation share one operation lease. While either side is active, the other exits before reading candidates or clearing a partition and reports the busy state. A rebuild retains the lease from coverage discovery through its final batch, preventing reconciliation from observing or advancing a partition between clear and completion.
 

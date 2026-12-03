@@ -214,7 +214,7 @@ zotseek-pref-recommended = ✓ Empfohlen
 zotseek-pref-updateIndexDesc = Fügt fehlende Einträge hinzu, aktualisiert Einträge mit geänderten Metadaten, Notizen oder Indizierungseinstellungen, überspringt unveränderte Einträge und entfernt Einträge für aus Zotero gelöschte oder inzwischen ausgeschlossene Dokumente. Änderungen an den Indizierungseinstellungen können vorhandene Einträge neu berechnen.
 zotseek-pref-rebuildIndex =
     .label = Index neu erstellen
-zotseek-pref-rebuildIndexDesc = Löscht den Index des aktuellen Modells und indiziert alle Einträge mit den aktuellen Einstellungen neu. Nach Änderung des Indizierungsmodus oder der Chunk-Strategie verwenden.
+zotseek-pref-rebuildIndexDesc = Den Index des aktuellen Modells neu erstellen. Die Bestätigung erläutert den Umfang der Löschung und Neuindizierung sowie die Auswirkungen auf manuell bereitgestellten OCR-Text.
 zotseek-pref-clearIndex =
     .label = Index löschen
 zotseek-pref-dangerZone = Gefahrenzone
@@ -383,7 +383,8 @@ zotseek-indexing-clearedMsg = Index erfolgreich gelöscht.
     Sie können Ihre Bibliothek jetzt neu indizieren.
 zotseek-indexing-rebuildTitle = ZotSeek-Index neu erstellen
 zotseek-indexing-rebuildConfirmTitle = ZotSeek-Index neu erstellen
-zotseek-indexing-rebuildConfirmMsg = Dadurch werden die Embeddings des aktuellen Modells gelöscht und dessen Index neu erstellt. Andere Modellindizes bleiben erhalten.
+zotseek-indexing-rebuildConfirmMsg = Der Index des aktuellen Modells wird zuerst für alle persönlichen und Gruppenbibliotheken gelöscht. Anschließend wird der Index für etwa { $count } Einträge in { $scope } neu erstellt. Die Indizes anderer Modelle bleiben erhalten.
+zotseek-indexing-rebuildOcrNotice = Bei der Neuindizierung im Volltextmodus wird standardmäßig die PDF-Datei gelesen. Text aus einem manuell bereitgestellten OCR-Cache kann aus den ZotSeek-Suchergebnissen verschwinden, selbst wenn Cache und Sicherungen noch vorhanden sind.
 zotseek-indexing-rebuildConfirmButton = Index neu erstellen
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek hat erkannt, dass der Index des aktuellen Modells eine ältere Chunk-Strategie verwendet.
     Der vorhandene Index bleibt durchsuchbar, aber inkrementelle Hintergrundaktualisierungen sind pausiert, um eine Mischung alter und neuer Chunks zu vermeiden. Verwenden Sie in den Einstellungen „Index neu erstellen“, um den Index vollständig neu aufzubauen. Das Schließen dieses Hinweises startet keinen Neuaufbau und ändert den vorhandenen Index nicht.
@@ -407,10 +408,19 @@ zotseek-indexing-scopeUser = Ihre persönliche Bibliothek
 zotseek-indexing-scopeAll = alle Ihre Bibliotheken (persönlich + Gruppen)
 
 zotseek-indexing-configChangeTitle = ZotSeek – Indizierungseinstellungen geändert
-zotseek-indexing-configChangeMessage = Die Indizierungseinstellungen in { $scope } haben sich geändert. Bereits indizierte Einträge betroffen: { $affected }; Embeddings neu zu berechnen: { $rebuildRequired }. Bei den übrigen muss nur der Konfigurationsdatensatz aktualisiert werden. Bevor Sie wählen, löscht ZotSeek keine Datensätze, aktualisiert keine Fingerabdrücke und schreibt keine Embeddings. Wie soll diese Prüfung beim Start fortfahren?
-zotseek-indexing-configChangeUpdate = Index prüfen und aktualisieren
-zotseek-indexing-configChangeRebuild = Index neu erstellen
-zotseek-indexing-configChangeCancel = Abbrechen
+zotseek-indexing-configChangeMessage =
+    Bereich „{ $scope }“
+    { $affected ->
+        [one] Die Einstellungen für einen bereits indizierten Eintrag müssen aktualisiert werden.
+       *[other] Die Einstellungen für { $affected } bereits indizierte Einträge müssen aktualisiert werden.
+    }
+    { $rebuildRequired ->
+        [0] Diese Einstellungsänderung erfordert keine Neuberechnung von Embeddings.
+        [one] Ein Eintrag muss erneut verarbeitet werden. Dabei können Embeddings neu berechnet werden.
+       *[other] Diese Einstellungsänderung erfordert die erneute Verarbeitung von { $rebuildRequired } Einträgen. Dabei können Embeddings neu berechnet werden.
+    }
+    Die Prüfung berücksichtigt auch neue und geänderte Einträge sowie zu entfernende Indexeinträge.
+zotseek-indexing-configChangeLater = Später
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
 zotseek-resume-title = ZotSeek – Indizierung fortsetzen
@@ -509,9 +519,9 @@ zotseek-prefs-exclusions = Ausschlüsse
 
 zotseek-pref-embeddingModelTitle = Embedding-Modell
 zotseek-pref-manageModelsTitle = Installierte Modelle verwalten
-zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud index?
-zotseek-indexing-cloudRebuildConfirmMsg = About { $count } papers in { $scope } will be sent to the configured Cloud provider and may incur provider charges. Existing complete indexes are kept until each paper is replaced successfully. Continue?
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = The current Cloud index uses an older chunk strategy. Its existing embeddings must be deleted before about { $count } papers in { $scope } are sent again, which may incur provider charges. Other model indexes are kept. Continue?
+zotseek-indexing-cloudRebuildConfirmTitle = Cloud-Index neu erstellen?
+zotseek-indexing-cloudRebuildConfirmMsg = Der Index für etwa { $count } Einträge in { $scope } wird neu erstellt. Ein bestehender Indexeintrag wird erst nach erfolgreicher Verarbeitung ersetzt. Der Text wird an den konfigurierten Cloud-Anbieter gesendet. Dabei können Kosten entstehen.
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = Der Cloud-Index verwendet eine ältere Segmentierungsstrategie. Der Index des aktuellen Modells wird für alle persönlichen und Gruppenbibliotheken gelöscht und anschließend für etwa { $count } Einträge in { $scope } neu erstellt. Der Text wird an den konfigurierten Cloud-Anbieter gesendet. Dabei können Kosten entstehen. Die Indizes anderer Modelle bleiben erhalten.
 
 ## Einstellungen für Literaturzusammenfassungen
 

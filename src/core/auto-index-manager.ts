@@ -75,7 +75,6 @@ type CompletionCallback = (result: StartupCheckResult) => void | Promise<void>;
 type StartupConfigChangeCallback = (
   context: StartupConfigChangeContext,
 ) => StartupConfigChangeChoice | Promise<StartupConfigChangeChoice>;
-type StartupRebuildCallback = () => void | Promise<void>;
 
 type QuickSnapshot = {
   metadataFingerprint: string;
@@ -114,7 +113,7 @@ export type StartupCheckResult = {
   paused: boolean;
 };
 
-export type StartupConfigChangeChoice = 'update' | 'rebuild' | 'cancel';
+export type StartupConfigChangeChoice = 'update' | 'cancel';
 
 export type StartupConfigChangeContext = {
   affected: number;
@@ -156,7 +155,6 @@ export class AutoIndexManager {
   private itemProvider: ItemProvider | null = null;
   private completionCallback: CompletionCallback | null = null;
   private startupConfigChangeCallback: StartupConfigChangeCallback | null = null;
-  private startupRebuildCallback: StartupRebuildCallback | null = null;
   private vectorStore: any = null;
 
   private constructor() {}
@@ -186,10 +184,6 @@ export class AutoIndexManager {
 
   public setStartupConfigChangeCallback(callback: StartupConfigChangeCallback | null): void {
     this.startupConfigChangeCallback = callback;
-  }
-
-  public setStartupRebuildCallback(callback: StartupRebuildCallback | null): void {
-    this.startupRebuildCallback = callback;
   }
 
   public setVectorStore(store: any): void {
@@ -750,19 +744,6 @@ export class AutoIndexManager {
             choice = await this.startupConfigChangeCallback(context);
           } catch (error: any) {
             this.logger.warn(`Startup configuration decision failed: ${error?.message || error}`);
-          }
-          if (choice === 'rebuild') {
-            if (this.startupRebuildCallback) {
-              try {
-                await this.startupRebuildCallback();
-              } catch (error: any) {
-                this.logger.error(`Startup rebuild failed: ${error?.message || error}`);
-              }
-            }
-            const result = this.emptyResult(true);
-            result.checked = context.checked;
-            result.outdated = context.affected;
-            return result;
           }
           if (choice !== 'update') {
             const result = this.emptyResult(true);

@@ -214,7 +214,7 @@ zotseek-pref-recommended = ✓ Recommended
 zotseek-pref-updateIndexDesc = Add missing items, update items whose metadata, notes, or indexing settings changed, skip unchanged items, and remove records for items deleted from Zotero or now excluded by indexing rules. Changes to indexing settings may recompute existing items.
 zotseek-pref-rebuildIndex =
     .label = Rebuild Index
-zotseek-pref-rebuildIndexDesc = Clear the current model's index and re-index all items with current settings. Use after changing indexing mode or chunking strategy, or when a full re-index is required.
+zotseek-pref-rebuildIndexDesc = Rebuild the current model’s index. The confirmation shows what will be cleared and rebuilt and how manually supplied OCR can be affected.
 zotseek-pref-clearIndex =
     .label = Clear Index
 zotseek-pref-dangerZone = Danger Zone
@@ -383,7 +383,8 @@ zotseek-indexing-clearedMsg = Index cleared successfully.
     You can now re-index your library.
 zotseek-indexing-rebuildTitle = Rebuild ZotSeek Index
 zotseek-indexing-rebuildConfirmTitle = Rebuild ZotSeek Index
-zotseek-indexing-rebuildConfirmMsg = This will delete the current model's stored embeddings and rebuild that model's index with your current settings. Other model indexes are kept.
+zotseek-indexing-rebuildConfirmMsg = This clears the current model’s index across all libraries, including personal and group libraries, then rebuilds the index for about { $count } items in { $scope }. Other models’ indexes are kept.
+zotseek-indexing-rebuildOcrNotice = A full-text rebuild reads directly from PDF files by default. Text previously indexed from a manually supplied OCR cache may disappear from ZotSeek search even if the OCR cache and backup files still exist.
 zotseek-indexing-rebuildConfirmButton = Rebuild Index
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek detected that the current model's index uses an older chunking strategy.
     The existing index remains searchable, but background incremental updates are paused to avoid mixing old and new chunks. Use "Rebuild Index" in Settings to perform a full rebuild. Dismissing this notice does not start a rebuild or modify the existing index.
@@ -407,10 +408,18 @@ zotseek-indexing-scopeUser = your personal library
 zotseek-indexing-scopeAll = all your libraries (personal + groups)
 
 zotseek-indexing-configChangeTitle = ZotSeek - Index Settings Changed
-zotseek-indexing-configChangeMessage = The indexing settings changed for { $affected } already indexed item(s) in { $scope }; { $rebuildRequired } item(s) need embeddings recomputed, while the others only need their configuration record updated. Before you choose, ZotSeek will not delete records, update fingerprints, or write embeddings. How should this startup check proceed?
-zotseek-indexing-configChangeUpdate = Check and Update Index
-zotseek-indexing-configChangeRebuild = Rebuild Index
-zotseek-indexing-configChangeCancel = Cancel
+zotseek-indexing-configChangeMessage =
+    { $affected ->
+        [one] Index settings need updating for one existing item in { $scope }.
+       *[other] Index settings need updating for { $affected } existing items in { $scope }.
+    }
+    { $rebuildRequired ->
+        [0] This settings change requires no embedding recalculation.
+        [one] This settings change requires reprocessing one existing item and may recalculate its embeddings.
+       *[other] This settings change requires reprocessing { $rebuildRequired } existing items and may recalculate their embeddings.
+    }
+    The check also handles new items, content changes, and index records due for removal.
+zotseek-indexing-configChangeLater = Later
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
 zotseek-resume-title = ZotSeek - Resume Indexing
@@ -509,9 +518,9 @@ zotseek-prefs-exclusions = Exclusions
 
 zotseek-pref-embeddingModelTitle = Embedding Model
 zotseek-pref-manageModelsTitle = Manage installed models
-zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud index?
-zotseek-indexing-cloudRebuildConfirmMsg = About { $count } papers in { $scope } will be sent to the configured Cloud provider and may incur provider charges. Existing complete indexes are kept until each paper is replaced successfully. Continue?
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = The current Cloud index uses an older chunk strategy. Its existing embeddings must be deleted before about { $count } papers in { $scope } are sent again, which may incur provider charges. Other model indexes are kept. Continue?
+zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud Index?
+zotseek-indexing-cloudRebuildConfirmMsg = This rebuilds the index for about { $count } items in { $scope }. Each existing index is replaced only after that item succeeds. Indexed text is sent to the configured cloud provider and may incur charges.
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = The cloud index uses an older chunking strategy. This clears the current model’s index across all libraries, including personal and group libraries, then rebuilds the index for about { $count } items in { $scope }. Indexed text is sent to the configured cloud provider and may incur charges. Other models’ indexes are kept.
 
 ## Literature brief settings
 

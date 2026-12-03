@@ -209,7 +209,7 @@ zotseek-pref-recommended = ✓ 推奨
 zotseek-pref-updateIndexDesc = 不足している項目を追加し、メタデータ・ノート・インデックス設定が変更された項目を更新します。変更のない項目はスキップし、Zoteroから削除された項目やインデックス規則で除外された項目のレコードを削除します。インデックス設定の変更により既存項目を再計算する場合があります。
 zotseek-pref-rebuildIndex =
     .label = インデックスを再構築
-zotseek-pref-rebuildIndexDesc = 現在のモデルのインデックスを消去し、現在の設定ですべての項目を再インデックス化します。モードやチャンク戦略の変更後に使用してください。
+zotseek-pref-rebuildIndexDesc = 現在のモデルのインデックスを再構築します。削除と再構築の範囲、および手動で追加した OCR への影響を確認できます。
 zotseek-pref-clearIndex =
     .label = インデックスを消去
 zotseek-pref-dangerZone = 危険な操作
@@ -373,7 +373,8 @@ zotseek-indexing-clearedMsg = インデックスを消去しました。
     これでライブラリを再度インデックス化できます。
 zotseek-indexing-rebuildTitle = ZotSeekインデックスを再構築
 zotseek-indexing-rebuildConfirmTitle = ZotSeekインデックスを再構築
-zotseek-indexing-rebuildConfirmMsg = 現在のモデルの埋め込みを削除してインデックスを再構築します。他のモデルのインデックスは保持されます。
+zotseek-indexing-rebuildConfirmMsg = 現在のモデルのインデックスを、個人およびグループの全ライブラリから削除します。その後、{ $scope }の約 { $count } 件を再構築します。他のモデルのインデックスは保持します。
+zotseek-indexing-rebuildOcrNotice = 全文モードの再構築では既定で PDF ファイルから読み取ります。手動で用意した OCR キャッシュからインデックス化した文章は、キャッシュやバックアップが残っていても ZotSeek の検索結果から消える場合があります。
 zotseek-indexing-rebuildConfirmButton = インデックスを再構築
 zotseek-indexing-chunkStrategyRebuildRequired = 現在のモデルのインデックスが古いチャンク戦略を使用していることをZotSeekが検出しました。
     既存のインデックスは検索できますが、古いチャンクと新しいチャンクの混在を避けるため、バックグラウンドの増分更新を一時停止しています。設定の「インデックスを再構築」を使って完全に再構築してください。この通知を閉じても再構築は開始されず、既存のインデックスも変更されません。
@@ -396,10 +397,14 @@ zotseek-indexing-confirmCancel = キャンセル
 zotseek-indexing-scopeUser = 個人ライブラリ
 zotseek-indexing-scopeAll = すべてのライブラリ（個人 + グループ）
 zotseek-indexing-configChangeTitle = ZotSeek - インデックス設定を変更
-zotseek-indexing-configChangeMessage = { $scope }でインデックス済みの{ $affected }件の項目について設定が変更されました。{ $rebuildRequired }件は埋め込みの再計算が必要で、残りは設定レコードのみ更新します。選択するまで、レコードの削除、フィンガープリントの更新、埋め込みの書き込みは行いません。この起動時チェックをどう進めますか？
-zotseek-indexing-configChangeUpdate = インデックスを確認して更新
-zotseek-indexing-configChangeRebuild = インデックスを再構築
-zotseek-indexing-configChangeCancel = キャンセル
+zotseek-indexing-configChangeMessage =
+    { $scope }のインデックス済み項目 { $affected } 件で設定の記録を更新する必要があります。
+    { $rebuildRequired ->
+        [0] 今回の設定変更による埋め込みの再計算は不要です。
+       *[other] 今回の設定変更により { $rebuildRequired } 件を再処理します。埋め込みを再計算する場合があります。
+    }
+    確認では、新規項目、内容が変更された項目、削除対象のインデックスも処理します。
+zotseek-indexing-configChangeLater = 後で
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
 zotseek-resume-title = ZotSeek - インデックス作成を再開
@@ -491,9 +496,9 @@ zotseek-prefs-exclusions = 除外
 ## Model section headers
 zotseek-pref-embeddingModelTitle = 埋め込みモデル
 zotseek-pref-manageModelsTitle = インストール済みモデルの管理
-zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud index?
-zotseek-indexing-cloudRebuildConfirmMsg = About { $count } papers in { $scope } will be sent to the configured Cloud provider and may incur provider charges. Existing complete indexes are kept until each paper is replaced successfully. Continue?
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = The current Cloud index uses an older chunk strategy. Its existing embeddings must be deleted before about { $count } papers in { $scope } are sent again, which may incur provider charges. Other model indexes are kept. Continue?
+zotseek-indexing-cloudRebuildConfirmTitle = クラウドのインデックスを再構築しますか？
+zotseek-indexing-cloudRebuildConfirmMsg = { $scope }の約 { $count } 件のインデックスを再構築します。既存のインデックスは項目ごとに処理が完了してから置き換えます。テキストは設定済みのクラウドプロバイダーに送信され、料金が発生する場合があります。
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = クラウドのインデックスは旧版の分割方法を使用しています。現在のモデルのインデックスを個人およびグループの全ライブラリから削除し、{ $scope }の約 { $count } 件を再構築します。テキストは設定済みのクラウドプロバイダーに送信され、料金が発生する場合があります。他のモデルのインデックスは保持します。
 
 ## 文献ブリーフ設定
 

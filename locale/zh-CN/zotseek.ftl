@@ -214,7 +214,7 @@ zotseek-pref-recommended = ✓ 推荐
 zotseek-pref-updateIndexDesc = 添加缺失条目，更新元数据、笔记或索引设置发生变化的条目，跳过未变化条目，并清理已从 Zotero 删除或当前命中排除规则的索引记录。索引设置变化可能会使已有条目按当前设置重新计算。
 zotseek-pref-rebuildIndex =
     .label = 重建索引
-zotseek-pref-rebuildIndexDesc = 清除当前模型的索引，并使用当前设置重新索引所有条目。更改索引模式或分块策略，或明确需要全量重算时使用。
+zotseek-pref-rebuildIndexDesc = 完整重建当前模型的索引。确认前会显示清理和重建范围，以及手工补录的 OCR 可能受到的影响。
 zotseek-pref-clearIndex =
     .label = 清除索引
 zotseek-pref-dangerZone = 危险操作
@@ -383,7 +383,8 @@ zotseek-indexing-clearedMsg = 索引已成功清除。
     您现在可以重新索引文献库。
 zotseek-indexing-rebuildTitle = 重建 ZotSeek 索引
 zotseek-indexing-rebuildConfirmTitle = 重建 ZotSeek 索引
-zotseek-indexing-rebuildConfirmMsg = 这将删除当前模型存储的嵌入向量，并使用当前设置重建该模型索引；其他模型索引会保留。
+zotseek-indexing-rebuildConfirmMsg = 将先清除当前模型在所有文库（个人库和群组库）中的索引，再重建{ $scope }中约 { $count } 个条目的索引。其他模型的索引会保留。
+zotseek-indexing-rebuildOcrNotice = 全文重建默认从 PDF 文件提取正文。以前从 OCR 缓存手工导入的文字，即使缓存和留档还在，也可能从 ZotSeek 搜索结果中消失。
 zotseek-indexing-rebuildConfirmButton = 重建索引
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek 检测到当前模型的索引使用旧版分块策略。
     旧索引仍可搜索，但后台增量更新已暂停，以避免新旧分块混合。请在设置中使用 “重建索引” 完成全量重建。关闭此提示不会启动重建或修改现有索引。
@@ -407,10 +408,14 @@ zotseek-indexing-scopeUser = 您的个人文献库
 zotseek-indexing-scopeAll = 您的所有文献库（个人 + 群组）
 
 zotseek-indexing-configChangeTitle = ZotSeek - 索引设置已变化
-zotseek-indexing-configChangeMessage = { $scope }中有 { $affected } 个已有索引条目的配置记录需要更新，其中 { $rebuildRequired } 个条目需要重新计算嵌入向量，其余条目只更新配置记录。在您选择操作前，ZotSeek 不会删除记录、更新指纹或写入嵌入向量。要如何继续本次启动检查？
-zotseek-indexing-configChangeUpdate = 检查并更新索引
-zotseek-indexing-configChangeRebuild = 重建索引
-zotseek-indexing-configChangeCancel = 取消
+zotseek-indexing-configChangeMessage =
+    { $scope }中有 { $affected } 个已有索引条目的设置记录需要更新。
+    { $rebuildRequired ->
+        [0] 这次设置变化无需重算向量。
+       *[other] 这次设置变化需重新处理 { $rebuildRequired } 个已有条目，可能重算向量。
+    }
+    检查也会处理新增、内容变化和符合清理条件的条目。
+zotseek-indexing-configChangeLater = 稍后
 
 # 启动时检测到先前中断的索引任务时显示的恢复提示。
 zotseek-resume-title = ZotSeek - 恢复索引
@@ -509,9 +514,9 @@ zotseek-prefs-group-indexing = 索引
 zotseek-prefs-group-search = 搜索
 zotseek-prefs-group-maintenance = 集成与维护
 zotseek-prefs-exclusions = 排除项
-zotseek-indexing-cloudRebuildConfirmTitle = 重建 Cloud 索引？
-zotseek-indexing-cloudRebuildConfirmMsg = 预计将把 { $scope } 中的 { $count } 篇文献发送给已配置的云厂商，并可能产生厂商费用。每篇文献成功完成替换前，现有完整索引都会保留。是否继续？
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = 当前 Cloud 索引使用旧版分块策略。必须先删除其现有嵌入，再把 { $scope } 中约 { $count } 篇文献重新发送给云厂商，并可能产生厂商费用；其他模型索引会保留。是否继续？
+zotseek-indexing-cloudRebuildConfirmTitle = 重建云端索引？
+zotseek-indexing-cloudRebuildConfirmMsg = 将重建{ $scope }中约 { $count } 个条目的索引。每条成功后才会替换该条的旧索引。索引文本将发送给已配置的云服务商，可能产生费用。
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = 当前云端索引使用旧版分块策略。将先清除当前模型在所有文库（个人库和群组库）中的索引，再重建{ $scope }中约 { $count } 个条目的索引。索引文本将发送给已配置的云服务商，可能产生费用。其他模型的索引会保留。
 
 ## 简报设置
 

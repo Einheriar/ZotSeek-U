@@ -214,7 +214,7 @@ zotseek-pref-recommended = ✓ แนะนำ
 zotseek-pref-updateIndexDesc = เพิ่มรายการที่ขาดหาย อัปเดตรายการที่เมทาดาทา โน้ต หรือการตั้งค่าการจัดทำดัชนีเปลี่ยนแปลง ข้ามรายการที่ไม่เปลี่ยนแปลง และลบระเบียนของรายการที่ลบจาก Zotero หรือถูกยกเว้นตามกฎการจัดทำดัชนี การเปลี่ยนการตั้งค่าการจัดทำดัชนีอาจคำนวณรายการเดิมใหม่
 zotseek-pref-rebuildIndex =
     .label = สร้างดัชนีใหม่
-zotseek-pref-rebuildIndexDesc = ล้างดัชนีของโมเดลปัจจุบันและจัดทำดัชนีรายการทั้งหมดใหม่ ใช้หลังเปลี่ยนโหมดหรือกลยุทธ์การแบ่งชิ้นข้อมูล
+zotseek-pref-rebuildIndexDesc = สร้างดัชนีของโมเดลปัจจุบันใหม่ หน้าต่างยืนยันจะแสดงขอบเขตการล้างและสร้างใหม่ รวมถึงผลกระทบต่อข้อความ OCR ที่เพิ่มเอง
 zotseek-pref-clearIndex =
     .label = ล้างดัชนี
 zotseek-pref-dangerZone = พื้นที่อันตราย
@@ -383,7 +383,8 @@ zotseek-indexing-clearedMsg = ล้างดัชนีเรียบร้�
     ตอนนี้คุณสามารถจัดทำดัชนีไลบรารีใหม่ได้
 zotseek-indexing-rebuildTitle = สร้างดัชนี ZotSeek ใหม่
 zotseek-indexing-rebuildConfirmTitle = สร้างดัชนี ZotSeek ใหม่
-zotseek-indexing-rebuildConfirmMsg = การดำเนินการนี้จะลบ embedding ของโมเดลปัจจุบันและสร้างดัชนีใหม่ โดยเก็บดัชนีของโมเดลอื่นไว้
+zotseek-indexing-rebuildConfirmMsg = ระบบจะล้างดัชนีของโมเดลปัจจุบันในคลังส่วนตัวและคลังกลุ่มทั้งหมดก่อน แล้วสร้างดัชนีใหม่ให้ประมาณ { $count } รายการใน { $scope } ดัชนีของโมเดลอื่นจะยังคงอยู่
+zotseek-indexing-rebuildOcrNotice = การสร้างดัชนีเนื้อหาเต็มใหม่จะอ่านข้อความจากไฟล์ PDF ตามค่าเริ่มต้น ข้อความจากแคช OCR ที่เพิ่มเองอาจหายไปจากผลค้นหาของ ZotSeek แม้แคชและไฟล์สำรองจะยังอยู่
 zotseek-indexing-rebuildConfirmButton = สร้างดัชนีใหม่
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek ตรวจพบว่าดัชนีของโมเดลปัจจุบันใช้กลยุทธ์การแบ่งชิ้นข้อมูลรุ่นเก่า
     ดัชนีที่มีอยู่ยังค้นหาได้ แต่จะหยุดการอัปเดตส่วนเพิ่มเบื้องหลังเพื่อป้องกันการผสมชิ้นข้อมูลเก่าและใหม่ ใช้ “สร้างดัชนีใหม่” ในการตั้งค่าเพื่อสร้างใหม่ทั้งหมด การปิดประกาศนี้จะไม่เริ่มสร้างใหม่และไม่แก้ไขดัชนีที่มีอยู่
@@ -407,10 +408,14 @@ zotseek-indexing-scopeUser = ไลบรารีส่วนตัวของ
 zotseek-indexing-scopeAll = ไลบรารีทั้งหมดของคุณ (ส่วนตัว + กลุ่ม)
 
 zotseek-indexing-configChangeTitle = ZotSeek - การตั้งค่าดัชนีเปลี่ยนแปลง
-zotseek-indexing-configChangeMessage = การตั้งค่าการจัดทำดัชนีของรายการที่จัดทำดัชนีแล้ว { $affected } รายการใน { $scope } เปลี่ยนแปลง; ต้องคำนวณ embedding ใหม่ { $rebuildRequired } รายการ ส่วนรายการที่เหลือเพียงต้องอัปเดตระเบียนการกำหนดค่า ก่อนเลือก ZotSeek จะไม่ลบระเบียน อัปเดตลายนิ้วมือ หรือเขียน embedding ควรดำเนินการตรวจสอบเมื่อเริ่มต้นอย่างไร?
-zotseek-indexing-configChangeUpdate = ตรวจสอบและอัปเดตดัชนี
-zotseek-indexing-configChangeRebuild = สร้างดัชนีใหม่
-zotseek-indexing-configChangeCancel = ยกเลิก
+zotseek-indexing-configChangeMessage =
+    ต้องอัปเดตบันทึกการตั้งค่าของรายการที่มีดัชนีแล้ว { $affected } รายการใน { $scope }
+    { $rebuildRequired ->
+        [0] การเปลี่ยนการตั้งค่านี้ไม่ต้องคำนวณเวกเตอร์ใหม่
+       *[other] การเปลี่ยนการตั้งค่านี้ต้องประมวลผลรายการเดิม { $rebuildRequired } รายการและอาจต้องคำนวณเวกเตอร์ใหม่
+    }
+    การตรวจสอบจะจัดการรายการใหม่ เนื้อหาที่เปลี่ยนแปลง และระเบียนที่ต้องนำออกจากดัชนีด้วย
+zotseek-indexing-configChangeLater = ภายหลัง
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
 zotseek-resume-title = ZotSeek - ดำเนินการจัดทำดัชนีต่อ
@@ -509,9 +514,9 @@ zotseek-prefs-exclusions = การยกเว้น
 
 zotseek-pref-embeddingModelTitle = โมเดล Embedding
 zotseek-pref-manageModelsTitle = จัดการโมเดลที่ติดตั้ง
-zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud index?
-zotseek-indexing-cloudRebuildConfirmMsg = About { $count } papers in { $scope } will be sent to the configured Cloud provider and may incur provider charges. Existing complete indexes are kept until each paper is replaced successfully. Continue?
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = The current Cloud index uses an older chunk strategy. Its existing embeddings must be deleted before about { $count } papers in { $scope } are sent again, which may incur provider charges. Other model indexes are kept. Continue?
+zotseek-indexing-cloudRebuildConfirmTitle = สร้างดัชนีคลาวด์ใหม่หรือไม่?
+zotseek-indexing-cloudRebuildConfirmMsg = ระบบจะสร้างดัชนีใหม่ให้ประมาณ { $count } รายการใน { $scope } โดยจะแทนที่ดัชนีเดิมเมื่อประมวลผลแต่ละรายการสำเร็จ ระบบจะส่งข้อความไปยังผู้ให้บริการคลาวด์ที่ตั้งไว้และอาจมีค่าบริการ
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = ดัชนีคลาวด์ใช้วิธีแบ่งข้อความรุ่นเก่า ระบบจะล้างดัชนีของโมเดลปัจจุบันในคลังส่วนตัวและคลังกลุ่มทั้งหมด แล้วสร้างดัชนีใหม่ให้ประมาณ { $count } รายการใน { $scope } ระบบจะส่งข้อความไปยังผู้ให้บริการคลาวด์ที่ตั้งไว้และอาจมีค่าบริการ ดัชนีของโมเดลอื่นจะยังคงอยู่
 
 ## การตั้งค่าบทสรุปวรรณกรรม
 

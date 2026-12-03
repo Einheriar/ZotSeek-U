@@ -66,10 +66,7 @@ import { similarDocumentsWrapper } from './ui/similar-documents-wrapper';
 import { toolbarButton } from './ui/toolbar-button';
 import { itemTreeIndexColumn } from './ui/item-tree-column';
 import { preferencesManager } from './ui/preferences';
-import {
-  openIndexConfigChangePrompt,
-  openIndexConfirmationPrompt,
-} from './ui/index-config-change-prompt';
+import { openIndexConfirmationPrompt } from './ui/index-config-change-prompt';
 import {
   revealFileLocation,
   showServerModelConfigurationPromptIfNeeded,
@@ -934,7 +931,7 @@ class ZotSeekPlugin {
       const scopeLabel = this.getIndexScope() === 'all'
         ? getString('indexing-scopeAll')
         : getString('indexing-scopeUser');
-      return openIndexConfigChangePrompt(
+      const confirmed = openIndexConfirmationPrompt(
         Services?.prompt,
         Z?.getMainWindow(),
         getString('indexing-configChangeTitle'),
@@ -943,15 +940,10 @@ class ZotSeekPlugin {
           rebuildRequired,
           scope: scopeLabel,
         }),
-        getString('indexing-configChangeUpdate'),
-        getString('indexing-configChangeRebuild'),
-        getString('indexing-configChangeCancel'),
+        getString('indexing-updateConfirmButton'),
+        getString('indexing-configChangeLater'),
       );
-    });
-    autoIndexManager.setStartupRebuildCallback(async () => {
-      // The startup three-choice prompt already confirmed the destructive
-      // action, so reuse the rebuild body without opening a second prompt.
-      await this.performRebuild(false);
+      return confirmed ? 'update' : 'cancel';
     });
     autoIndexManager.setCompletionCallback(() => {
       // Baseline-only and unchanged validations do not write embeddings, but
@@ -1347,10 +1339,7 @@ class ZotSeekPlugin {
     return this.ensureChunkStrategyWritable(showNotice);
   }
 
-  /**
-   * Public method to rebuild the index (clear + reindex)
-   * This ensures the new indexing mode setting is applied
-   */
+  /** Explicit maintenance entry from preferences. Confirm the target before writing. */
   public async rebuildIndex(): Promise<void> {
     if (this.isIndexOperationBusy()) {
       this.showAlert(getString('indexing-alreadyInProgress'));
@@ -1359,89 +1348,37 @@ class ZotSeekPlugin {
     if (!this.ensureOperationalModel(true)) return;
     const Z = getZotero();
     const strategyStatus = await this.getActiveChunkStrategyStatus();
-    if (!strategyStatus) return;
+    if (!Z || !strategyStatus) return;
+    const target = await this.getLibraryIndexTarget();
+    if (!target || getActiveModelId() !== strategyStatus.modelId) return;
+
     const cloudRuntime = getActiveModel().runtime === 'cloud';
     const strategyMigration = strategyStatus.state === 'rebuild-required';
-
-    if (cloudRuntime && !strategyMigration) {
-      await this.performCloudRebuild(true);
-      return;
-    }
-
-    if (cloudRuntime) {
-      const target = await this.getLibraryIndexTarget();
-      if (!Z || !target) return;
-      const exclusionPolicy = readIndexExclusionPolicy(Z);
-      const eligibleCount = target.items.filter(item =>
-        item?.isRegularItem?.() && !isItemExcludedFromIndex(item, exclusionPolicy)
-      ).length;
-      const confirmed = openIndexConfirmationPrompt(
-        Services?.prompt,
-        Z.getMainWindow(),
-        getString('indexing-cloudRebuildConfirmTitle'),
-        getString('indexing-cloudStrategyRebuildConfirmMsg', {
-          count: eligibleCount,
-          scope: target.scopeLabel,
-        }),
-        getString('indexing-rebuildConfirmButton'),
-        getString('indexing-confirmCancel'),
-      );
-      if (!confirmed) return;
-
-      // The Cloud-specific prompt already confirms scope, deletion, and cost.
-      await this.performRebuild(false, true);
-      return;
-    }
-
+    const clearsModelIndex = !cloudRuntime || strategyMigration;
+    const messageId = !cloudRuntime
+      ? 'indexing-rebuildConfirmMsg'
+      : strategyMigration ? 'indexing-cloudStrategyRebuildConfirmMsg' : 'indexing-cloudRebuildConfirmMsg';
+    const exclusionPolicy = readIndexExclusionPolicy(Z);
+    const eligibleCount = target.items.filter(item =>
+      item?.isRegularItem?.() && !isItemExcludedFromIndex(item, exclusionPolicy)
+    ).length;
     const confirmed = openIndexConfirmationPrompt(
       Services?.prompt,
-      Z?.getMainWindow(),
-      getString('indexing-rebuildConfirmTitle'),
-      getString('indexing-rebuildConfirmMsg'),
+      Z.getMainWindow(),
+      getString(cloudRuntime ? 'indexing-cloudRebuildConfirmTitle' : 'indexing-rebuildConfirmTitle'),
+      getString(messageId, { count: eligibleCount, scope: target.scopeLabel }) +
+        '\n\n' + getString('indexing-rebuildOcrNotice'),
       getString('indexing-rebuildConfirmButton'),
       getString('indexing-confirmCancel'),
+      true,
     );
+    if (!confirmed || getActiveModelId() !== strategyStatus.modelId ||
+        !this.ensureOperationalModel(true)) return;
 
-    if (!confirmed) return;
-
-    await this.performRebuild(true);
-  }
-
-  /** Clear and rebuild, optionally retaining the existing scope confirmation. */
-  private async performRebuild(
-    confirmIndexScope: boolean,
-    cloudStrategyMigrationConfirmed = false,
-  ): Promise<void> {
-    if (!this.ensureOperationalModel(true)) return;
-    const strategyStatus = await this.getActiveChunkStrategyStatus();
-    if (!strategyStatus) return;
-    const cloudRuntime = getActiveModel().runtime === 'cloud';
-    if (cloudRuntime &&
-        strategyStatus.state !== 'rebuild-required') {
-      await this.performCloudRebuild(confirmIndexScope);
+    // On a routine cloud rebuild each item replaces its previous index only after success.
+    if (!clearsModelIndex) {
+      await this.indexItems(target.items, target.bulkScope, true);
       return;
-    }
-    if (cloudRuntime && !cloudStrategyMigrationConfirmed) {
-      // A Cloud strategy migration deletes old coverage and may incur fees.
-      // Only rebuildIndex() can provide the dedicated confirmation.
-      this.logger.warn('Cloud chunk-strategy migration requires explicit cost confirmation');
-      this.showDismissibleNotice(getString('indexing-chunkStrategyRebuildRequired'));
-      return;
-    }
-
-    const Z = getZotero();
-    const target = await this.getLibraryIndexTarget();
-    if (!Z || !target) return;
-    if (confirmIndexScope) {
-      const confirmed = openIndexConfirmationPrompt(
-        Services?.prompt,
-        Z.getMainWindow(),
-        getString('indexing-updateTitle'),
-        getString('indexing-updateConfirmMsg', { scope: target.scopeLabel }),
-        getString('indexing-updateConfirmButton'),
-        getString('indexing-confirmCancel'),
-      );
-      if (!confirmed) return;
     }
 
     const operationToken = this.tryBeginIndexOperation();
@@ -1471,8 +1408,7 @@ class ZotSeekPlugin {
         // Close the progress window briefly
         progressWindow.close();
 
-        // The exact scope was resolved and, when requested, confirmed before
-        // deletion. indexItems records it for pause/failure recovery.
+        // Record the confirmed scope for pause/failure recovery.
         await this.indexItems(target.items, target.bulkScope, false, operationToken);
       }
     } catch (error: any) {
@@ -2166,34 +2102,6 @@ class ZotSeekPlugin {
     };
   }
 
-  /**
-   * Rebuild Cloud coverage without clearing any model partition first.
-   * Each paper is replaced atomically only after all of its embeddings exist.
-   */
-  private async performCloudRebuild(confirm: boolean): Promise<void> {
-    const Z = getZotero();
-    const target = await this.getLibraryIndexTarget();
-    if (!Z || !target) return;
-    const exclusionPolicy = readIndexExclusionPolicy(Z);
-    const eligibleCount = target.items.filter(item =>
-      item?.isRegularItem?.() && !isItemExcludedFromIndex(item, exclusionPolicy)
-    ).length;
-    if (confirm) {
-      const accepted = openIndexConfirmationPrompt(
-        Services?.prompt,
-        Z.getMainWindow(),
-        getString('indexing-cloudRebuildConfirmTitle'),
-        getString('indexing-cloudRebuildConfirmMsg', {
-          count: eligibleCount,
-          scope: target.scopeLabel,
-        }),
-        getString('indexing-rebuildConfirmButton'),
-        getString('indexing-confirmCancel'),
-      );
-      if (!accepted) return;
-    }
-    await this.indexItems(target.items, target.bulkScope, true);
-  }
 
   /**
    * Index all libraries (user + groups)

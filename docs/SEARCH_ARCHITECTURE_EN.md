@@ -12,6 +12,8 @@ For the 2026-09-10 paper-level implementation (merged to main in `211b22e`), “
 
 The end of startup maintenance and Check and update index refresh BM25 based on the corpus revision. While a startup confirmation dialog is open, keyword and hybrid searches can load or build BM25 on demand from the committed corpus. Queries share any BM25 preparation already in progress. Matching snapshots load, and a miss releases old memory before rebuilding. Ordinary additions, edits and deletions may retain session-stale content. Missing items return item_not_found, localized at the UI boundary. Vector and identity caches still invalidate immediately.
 
+The startup settings-change prompt offers Check and Update or Later. Incremental reconciliation determines per item whether extraction and embedding calculation are needed. A full rebuild starts from preferences and extracts content using the current indexing mode. Full-text rebuilds read PDFs directly by default. Text previously imported through an explicit OCR-cache request can disappear from the search index.
+
 ## Table of Contents
 
 1. [Overview](#overview)

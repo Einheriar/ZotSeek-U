@@ -942,7 +942,6 @@ describe('scoped index reconciliation', () => {
     };
 
     let writes = 0;
-    let rebuilds = 0;
     let hasStoredFingerprint = true;
     let storedIndexingMode = 'abstract';
     const store = {
@@ -965,7 +964,6 @@ describe('scoped index reconciliation', () => {
     };
     autoIndexManager.setVectorStore(store);
     autoIndexManager.setItemProvider(async () => [paper]);
-    autoIndexManager.setStartupRebuildCallback(async () => { rebuilds++; });
     autoIndexManager.setIndexCallback(async items => items.map(item => item.id));
     autoIndexManager.setNoteIndexCallback(async () => []);
 
@@ -986,14 +984,13 @@ describe('scoped index reconciliation', () => {
       assert.equal(cancelled.checked, 1);
       assert.equal(cancelled.outdated, 1);
       assert.equal(writes, 0);
-      assert.equal(rebuilds, 0);
 
-      autoIndexManager.setStartupConfigChangeCallback(() => 'rebuild');
-      const rebuilt = await autoIndexManager.runNow({ promptForConfigChanges: true });
-      assert.equal(rebuilt.skipped, true);
-      assert.equal(rebuilt.outdated, 1);
+      // Only an explicit update can write, even if an invalid result gets through.
+      autoIndexManager.setStartupConfigChangeCallback(() => 'rebuild' as never);
+      const invalid = await autoIndexManager.runNow({ promptForConfigChanges: true });
+      assert.equal(invalid.skipped, true);
+      assert.equal(invalid.outdated, 1);
       assert.equal(writes, 0);
-      assert.equal(rebuilds, 1);
 
       autoIndexManager.setStartupConfigChangeCallback(() => 'update');
       const updated = await autoIndexManager.runNow({ promptForConfigChanges: true });
@@ -1001,7 +998,6 @@ describe('scoped index reconciliation', () => {
       assert.equal(updated.rebuilt, 1);
       assert.equal(updated.failed, 0);
       assert.equal(writes, 1);
-      assert.equal(rebuilds, 1);
 
       // A legacy index without per-item fingerprints can still prove that its
       // persisted indexing mode differs. It must prompt and rebuild, not adopt
@@ -1023,7 +1019,6 @@ describe('scoped index reconciliation', () => {
     } finally {
       (textExtractor as any).extractChunksFromItem = originalExtract;
       autoIndexManager.setStartupConfigChangeCallback(null);
-      autoIndexManager.setStartupRebuildCallback(null);
       autoIndexManager.setIndexCallback(null);
       autoIndexManager.setNoteIndexCallback(null);
       autoIndexManager.setItemProvider(null);

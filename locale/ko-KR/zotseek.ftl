@@ -209,7 +209,7 @@ zotseek-pref-recommended = ✓ 권장
 zotseek-pref-updateIndexDesc = 누락된 항목을 추가하고 메타데이터, 노트 또는 색인 설정이 변경된 항목을 업데이트합니다. 변경되지 않은 항목은 건너뛰며 Zotero에서 삭제되었거나 색인 규칙에서 제외된 항목의 레코드를 제거합니다. 색인 설정 변경으로 기존 항목을 다시 계산할 수 있습니다.
 zotseek-pref-rebuildIndex =
     .label = 색인 재구성
-zotseek-pref-rebuildIndexDesc = 현재 모델의 색인을 지우고 현재 설정으로 모든 항목을 다시 색인합니다. 색인 모드나 청크 전략을 변경한 후 사용하세요.
+zotseek-pref-rebuildIndexDesc = 현재 모델의 색인을 다시 만듭니다. 확인 창에서 삭제 및 재구성 범위와 수동 OCR에 미치는 영향을 확인할 수 있습니다.
 zotseek-pref-clearIndex =
     .label = 색인 지우기
 zotseek-pref-dangerZone = 위험 영역
@@ -373,7 +373,8 @@ zotseek-indexing-clearedMsg = 색인을 성공적으로 지웠습니다.
     이제 라이브러리를 다시 색인할 수 있습니다.
 zotseek-indexing-rebuildTitle = ZotSeek 색인 재구성
 zotseek-indexing-rebuildConfirmTitle = ZotSeek 색인 재구성
-zotseek-indexing-rebuildConfirmMsg = 현재 모델의 임베딩을 삭제하고 색인을 다시 구성합니다. 다른 모델 색인은 유지됩니다.
+zotseek-indexing-rebuildConfirmMsg = 개인 및 그룹의 모든 라이브러리에서 현재 모델의 색인을 먼저 지운 뒤 { $scope }의 항목 약 { $count }개를 다시 색인합니다. 다른 모델의 색인은 유지됩니다.
+zotseek-indexing-rebuildOcrNotice = 전문 모드로 다시 색인할 때 기본적으로 PDF 파일을 읽습니다. 수동으로 제공한 OCR 캐시에서 읽었던 텍스트는 캐시와 백업이 남아 있어도 ZotSeek 검색 결과에서 사라질 수 있습니다.
 zotseek-indexing-rebuildConfirmButton = 색인 재구성
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek가 현재 모델의 색인이 이전 청크 전략을 사용하고 있음을 감지했습니다.
     기존 색인은 검색할 수 있지만 이전 청크와 새 청크가 섞이지 않도록 백그라운드 증분 업데이트를 일시 중지했습니다. 설정에서 “색인 재구성”을 사용해 전체 재구성을 실행하세요. 이 알림을 닫아도 재구성이 시작되거나 기존 색인이 변경되지 않습니다.
@@ -396,10 +397,14 @@ zotseek-indexing-confirmCancel = 취소
 zotseek-indexing-scopeUser = 개인 라이브러리
 zotseek-indexing-scopeAll = 모든 라이브러리 (개인 + 그룹)
 zotseek-indexing-configChangeTitle = ZotSeek - 색인 설정 변경
-zotseek-indexing-configChangeMessage = { $scope }에서 이미 색인된 항목 { $affected }개의 설정이 변경되었습니다. { $rebuildRequired }개는 임베딩을 다시 계산해야 하며 나머지는 구성 레코드만 업데이트하면 됩니다. 선택하기 전에는 레코드를 삭제하거나 지문을 업데이트하거나 임베딩을 기록하지 않습니다. 시작 시 확인을 어떻게 진행하시겠습니까?
-zotseek-indexing-configChangeUpdate = 색인 확인 및 업데이트
-zotseek-indexing-configChangeRebuild = 색인 재구성
-zotseek-indexing-configChangeCancel = 취소
+zotseek-indexing-configChangeMessage =
+    { $scope }에서 이미 색인된 항목 { $affected }개의 설정 기록을 업데이트해야 합니다.
+    { $rebuildRequired ->
+        [0] 이번 설정 변경으로 인한 임베딩 재계산은 필요하지 않습니다.
+       *[other] 이번 설정 변경으로 기존 항목 { $rebuildRequired }개를 다시 처리합니다. 임베딩을 다시 계산할 수 있습니다.
+    }
+    새 항목, 내용이 바뀐 항목, 삭제 대상 색인도 확인합니다.
+zotseek-indexing-configChangeLater = 나중에
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
 zotseek-resume-title = ZotSeek - 색인 재개
@@ -491,9 +496,9 @@ zotseek-prefs-exclusions = 제외
 ## Model section headers
 zotseek-pref-embeddingModelTitle = 임베딩 모델
 zotseek-pref-manageModelsTitle = 설치된 모델 관리
-zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud index?
-zotseek-indexing-cloudRebuildConfirmMsg = About { $count } papers in { $scope } will be sent to the configured Cloud provider and may incur provider charges. Existing complete indexes are kept until each paper is replaced successfully. Continue?
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = The current Cloud index uses an older chunk strategy. Its existing embeddings must be deleted before about { $count } papers in { $scope } are sent again, which may incur provider charges. Other model indexes are kept. Continue?
+zotseek-indexing-cloudRebuildConfirmTitle = 클라우드 색인을 다시 만들까요?
+zotseek-indexing-cloudRebuildConfirmMsg = { $scope }에서 항목 약 { $count }개의 색인을 다시 만듭니다. 각 항목의 처리가 성공한 뒤 기존 색인을 교체합니다. 텍스트는 설정된 클라우드 제공업체로 전송되며 요금이 부과될 수 있습니다.
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = 클라우드 색인이 이전 분할 방식을 사용합니다. 개인 및 그룹의 모든 라이브러리에서 현재 모델의 색인을 지우고 { $scope }의 항목 약 { $count }개를 다시 색인합니다. 텍스트는 설정된 클라우드 제공업체로 전송되며 요금이 부과될 수 있습니다. 다른 모델의 색인은 유지됩니다.
 
 ## 문헌 브리프 설정
 

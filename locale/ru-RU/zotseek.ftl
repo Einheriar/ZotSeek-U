@@ -214,7 +214,7 @@ zotseek-pref-recommended = ✓ Рекомендуется
 zotseek-pref-updateIndexDesc = Добавляет отсутствующие элементы, обновляет элементы с изменившимися метаданными, заметками или настройками индексирования, пропускает элементы без изменений и удаляет записи об элементах, удалённых из Zotero или исключённых правилами индексирования. Изменение настроек индексирования может привести к повторному вычислению существующих элементов.
 zotseek-pref-rebuildIndex =
     .label = Перестроить индекс
-zotseek-pref-rebuildIndexDesc = Очищает индекс текущей модели и индексирует все элементы с текущими настройками. Используйте после изменения режима или стратегии разбиения.
+zotseek-pref-rebuildIndexDesc = Перестроить индекс текущей модели. Подтверждение покажет, что будет удалено и перестроено и как это повлияет на добавленный вручную текст OCR.
 zotseek-pref-clearIndex =
     .label = Очистить индекс
 zotseek-pref-dangerZone = Опасная зона
@@ -383,7 +383,8 @@ zotseek-indexing-clearedMsg = Индекс успешно очищен.
     Теперь можно заново проиндексировать библиотеку.
 zotseek-indexing-rebuildTitle = Перестроение индекса ZotSeek
 zotseek-indexing-rebuildConfirmTitle = Перестроить индекс ZotSeek
-zotseek-indexing-rebuildConfirmMsg = Embedding текущей модели будут удалены, а её индекс перестроен. Индексы других моделей сохранятся.
+zotseek-indexing-rebuildConfirmMsg = Сначала индекс текущей модели будет удалён во всех личных и групповых библиотеках. Затем индекс будет перестроен примерно для { $count } элементов в области «{ $scope }». Индексы других моделей сохранятся.
+zotseek-indexing-rebuildOcrNotice = При перестроении полнотекстового индекса по умолчанию читаются файлы PDF. Текст из добавленного вручную кеша OCR может исчезнуть из результатов ZotSeek, даже если кеш и резервные копии сохранились.
 zotseek-indexing-rebuildConfirmButton = Перестроить индекс
 zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek обнаружил, что индекс текущей модели использует устаревшую стратегию разбиения на фрагменты.
     Существующий индекс остаётся доступным для поиска, но фоновые инкрементальные обновления приостановлены, чтобы не смешивать старые и новые фрагменты. Используйте «Перестроить индекс» в настройках для полного перестроения. Закрытие этого уведомления не запускает перестроение и не изменяет существующий индекс.
@@ -407,10 +408,14 @@ zotseek-indexing-scopeUser = вашей личной библиотеки
 zotseek-indexing-scopeAll = всех ваших библиотек (личных и групповых)
 
 zotseek-indexing-configChangeTitle = ZotSeek — настройки индекса изменились
-zotseek-indexing-configChangeMessage = Настройки индексирования изменились в области «{ $scope }». Уже проиндексированных элементов затронуто: { $affected }; требуется пересчитать embedding: { $rebuildRequired }. Для остальных достаточно обновить запись конфигурации. До вашего выбора ZotSeek не будет удалять записи, обновлять отпечатки или записывать embedding. Как продолжить эту проверку при запуске?
-zotseek-indexing-configChangeUpdate = Проверить и обновить индекс
-zotseek-indexing-configChangeRebuild = Перестроить индекс
-zotseek-indexing-configChangeCancel = Отмена
+zotseek-indexing-configChangeMessage =
+    Область проверки — «{ $scope }». Число уже проиндексированных элементов, требующих обновления настроек, — { $affected }.
+    { $rebuildRequired ->
+        [0] Это изменение настроек не требует пересчёта векторных представлений.
+       *[other] Из-за изменения настроек число элементов для повторной обработки — { $rebuildRequired }. Возможно, их векторные представления будут пересчитаны.
+    }
+    Проверка также учитывает новые и изменённые элементы и записи, которые нужно удалить из индекса.
+zotseek-indexing-configChangeLater = Позже
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
 zotseek-resume-title = ZotSeek — продолжить индексирование
@@ -509,9 +514,9 @@ zotseek-prefs-exclusions = Исключения
 
 zotseek-pref-embeddingModelTitle = Embedding-модель
 zotseek-pref-manageModelsTitle = Управление установленными моделями
-zotseek-indexing-cloudRebuildConfirmTitle = Rebuild Cloud index?
-zotseek-indexing-cloudRebuildConfirmMsg = About { $count } papers in { $scope } will be sent to the configured Cloud provider and may incur provider charges. Existing complete indexes are kept until each paper is replaced successfully. Continue?
-zotseek-indexing-cloudStrategyRebuildConfirmMsg = The current Cloud index uses an older chunk strategy. Its existing embeddings must be deleted before about { $count } papers in { $scope } are sent again, which may incur provider charges. Other model indexes are kept. Continue?
+zotseek-indexing-cloudRebuildConfirmTitle = Перестроить облачный индекс?
+zotseek-indexing-cloudRebuildConfirmMsg = Индекс будет перестроен примерно для { $count } элементов в области «{ $scope }». Старая запись заменяется только после успешной обработки элемента. Текст будет передан настроенному облачному провайдеру. Это может повлечь расходы.
+zotseek-indexing-cloudStrategyRebuildConfirmMsg = Облачный индекс использует устаревший способ разбиения текста. Индекс текущей модели будет удалён во всех личных и групповых библиотеках, а затем перестроен примерно для { $count } элементов в области «{ $scope }». Текст будет передан настроенному облачному провайдеру. Это может повлечь расходы. Индексы других моделей сохранятся.
 
 ## Настройки литературных обзоров
 
