@@ -34,6 +34,7 @@ import {
   getChunkOptionsFromPrefs,
   getItemChunkLimit,
   getIndexingMode,
+  usesBookChunkLimit,
   type ChunkStrategyState,
   type IndexingMode,
 } from './utils/chunker';
@@ -3921,7 +3922,7 @@ class ZotSeekPlugin {
       : null;
     const configurationOutdated = configAssessment === 'changed' ||
       (configAssessment === 'max-chunks-increased' && !!indexedStatus?.wasTruncated) ||
-      (!fingerprint && item.itemType === 'book' && !!indexedStatus?.wasTruncated) ||
+      (!fingerprint && usesBookChunkLimit(item.itemType) && !!indexedStatus?.wasTruncated) ||
       (!!indexedMode && indexedMode !== currentMode);
     const timestampOutdated = !!indexedStatus?.indexedAt && !indexedStatus.checkedAt &&
       Number.isFinite(Date.parse(item.dateModified)) &&

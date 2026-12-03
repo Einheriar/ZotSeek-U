@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import { installZoteroStub } from './helpers/zotero-stub';
 import { AutoIndexManager } from '../src/core/auto-index-manager';
 
-test('startup prepares BM25 even with automatic embedding disabled and releases early searches', async () => {
+test('startup prepares BM25 even with automatic embedding disabled', async () => {
   installZoteroStub({ 'zotseek.autoIndex': false });
   const manager: any = new (AutoIndexManager as any)();
   let tick!: () => void;
-  let gate!: Promise<void>;
   const events: string[] = [];
   const originalTimer = globalThis.setTimeout;
   const originalClear = globalThis.clearTimeout;
@@ -18,23 +17,19 @@ test('startup prepares BM25 even with automatic embedding disabled and releases 
   };
   (globalThis as any).clearTimeout = () => {};
   manager.setVectorStore({
-    deferLexicalPreparation: (ready: Promise<void>) => { gate = ready; },
     prepareLexicalIndex: async () => { events.push('bm25'); },
   });
   manager.runCheck = async () => { events.push('semantic'); return manager.emptyResult(); };
   try {
     manager.start();
-    let ready = false;
-    void gate.then(() => { ready = true; });
-    await Promise.resolve();
-    assert.equal(ready, false);
+    assert.deepEqual(events, []);
     tick();
-    await gate;
+    await manager.maintenanceRun;
     assert.deepEqual(events, ['bm25']);
     manager.stop();
     manager.start({ skipReconciliation: true });
     manager.stop();
-    await gate;
+    tick();
     assert.deepEqual(events, ['bm25'], 'cancelled timer does not build');
   } finally {
     manager.stop();

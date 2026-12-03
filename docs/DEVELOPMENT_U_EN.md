@@ -16,6 +16,8 @@ Preferences Storage Used sums the file sizes of `zotseek.sqlite` and the saved B
 
 2026-09-09: Independent JSON snapshots, transactional corpus revisions, cooperative construction, end-of-startup preparation and the existing manual action are implemented. Ordinary writes retain session BM25; clear, model deletion, close and reattach invalidate memory. Snapshots match database identity, revision, model and algorithm contracts and verify SHA-256; software versions alone do not invalidate them. Searches wait for shared preparation without dual versions. Missing items return item_not_found, localized in all ten UI locales, without links or live metadata in MCP/REST. Format 3 retains one JSON file with bounded codec/validation records and restores numeric columns directly as typed arrays. All 468 Node tests pass. Isolated Zotero 9.0.6 verifies cold startup, reuse, session-stale content, explicit refresh and revision invalidation. For 58,105 chunks, the snapshot is about 198 MB; the final hit took 6.85 seconds with a 0.52-second maximum event-loop gap, versus 3.94 seconds and a 3.27-second gap for whole-object JSON. Responsiveness trades off total time; no stall-free or fixed-time guarantee is made. Actual isolated Zotero windows verify storage totals, Refresh Statistics, the manual update action and missing-item display/open feedback; menus and preferences remain operable during large-library construction. Manual completion uses a controlled scenario requiring no embeddings; earlier large-library runtime tests cover newly changed text becoming searchable after refresh.
 
+2026-12-03: BM25 queries can load a snapshot or share one cold build from the committed corpus while startup maintenance awaits a user decision. Maintenance checks the corpus revision once reconciliation ends. Cancelling the index update keeps the existing index available.
+
 ## Table of Contents
 
 1. [Relationship to Upstream](#1-relationship-to-upstream)
@@ -71,7 +73,7 @@ All three modes share one `IndexedMetadataSnapshot` extraction path: the Metadat
 
 Within each paper's unified `maxChunksPerPaper` budget, Full mode allocates strictly in order: Metadata/Summary first → Notes (at most 30 chunks per paper) → PDF gets the remainder (`combineFullModeChunks()`). The 30-chunk Notes cap applies to Full mode only.
 
-Eligible Zotero `book` items use a fixed internal budget of 500 chunks across sources. Articles and standalone `bookSection` entries use the general `maxChunksPerPaper` setting. Extraction, incremental Note replacement, and per-item freshness fingerprints use the same budget. At the next reconciliation allowed to write, previously truncated books are re-extracted. Complete books advance their configuration fingerprint after passing the ordinary freshness checks.
+Eligible Zotero `book` and standalone `bookSection` items each use a fixed internal budget of 500 chunks across sources. Other items, including articles, use the general `maxChunksPerPaper` setting. Extraction, incremental Note replacement, and per-item freshness fingerprints use the same budget. At the next reconciliation allowed to write, previously truncated books and chapters are re-extracted. Complete indexes advance their configuration fingerprint after passing the ordinary freshness checks.
 
 ### 2.4 Incremental mode transitions and vector reuse
 
@@ -334,7 +336,8 @@ The full generation loop below is implemented; its real-Zotero end-to-end and pa
 - `npm test`: Node's built-in test runner over 50+ test files in `test/`, using `helpers/zotero-stub.ts` to stub the Zotero API; covers chunker, model registry / input config / input policy, worker input preparation, collection resolution, mode-transition reuse, Cloud contracts and other pure-logic modules.
 - The paper-level Hybrid fusion contract (candidate union, eligibility before top-K, K50 ranks, bounded bonus, stable identity, missing vectors, snippet location and cache-invalidation concurrency) is covered by Node unit tests (`hybrid-bounded-runtime.test.ts`, `hybrid-search-policy.test.ts`, `search-policy.test.ts`, `lexical-search.test.ts`, `mcp-search-contract.test.ts`); mocked embeddings and items still cannot judge retrieval quality, which remains the eval framework's job (that framework is not yet in the repository — a known gap).
 - `npm run typecheck`: checks both `src/` and `test/` via `tsconfig.test.json`, with `scripts/typecheck-baseline.json` guarding known baselines against regressions.
-- `npm run check:versions` validates version consistency across `package.json` / `manifest.json` / `update.json`; CI runs only that check.
+- `npm run check:versions` validates version consistency across `package.json` / `manifest.json` / `update.json` as part of CI.
+- GitHub CI sets `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` to skip the optional Node ONNX CUDA download. The Zotero bundle uses WebGPU and WASM.
 - `src/dev/suites/` is the self-test harness that needs a real Zotero (34 MCP scenarios, model loading, database integrity, etc.) and cannot be replaced by Node mocks.
 
 ### 14.2 Real-Zotero development proxy

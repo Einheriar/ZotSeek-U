@@ -38,6 +38,9 @@ jobs:
           cache: npm
 
       - run: npm ci
+        env:
+          # Zotero uses WebGPU/WASM. The Node CUDA add-on is optional for CI.
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
       # Type errors never fail the build: esbuild strips types without checking
       # them. Compares against scripts/typecheck-baseline.json.

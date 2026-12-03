@@ -14,6 +14,7 @@ import {
   getChunkOptionsFromPrefs,
   getItemChunkLimit,
   getIndexingMode,
+  usesBookChunkLimit,
 } from '../utils/chunker';
 import { identityFromItem, localItemIDFromIdentity } from './identity-resolver';
 import {
@@ -146,7 +147,6 @@ export class AutoIndexManager {
   private explicitOperationToken: symbol | null = null;
   private chunkStrategyBlocked = false;
   private startupTimer: any = null;
-  private releaseStartup: (() => void) | null = null;
   private maintenanceRun: Promise<StartupCheckResult> | null = null;
   private maintenanceIncludesSemantic = false;
   private generation = 0;
@@ -229,7 +229,6 @@ export class AutoIndexManager {
         clearTimeout(this.startupTimer);
         this.startupTimer = null;
       }
-      this.finishStartup();
     }
   }
 
@@ -251,26 +250,16 @@ export class AutoIndexManager {
     if (this.running) return;
     this.running = true;
     const generation = ++this.generation;
-    const ready = new Promise<void>(resolve => { this.releaseStartup = resolve; });
-    this.vectorStore?.deferLexicalPreparation?.(ready);
     this.startupTimer = setTimeout(() => {
       this.startupTimer = null;
-      if (!this.running || generation !== this.generation) {
-        this.finishStartup();
-        return;
-      }
+      if (!this.running || generation !== this.generation) return;
       // Local BM25 preparation is independent of cloud consent and auto embedding.
       void this.runMaintenance(true, !options.skipReconciliation && this.isEnabled() &&
         !this.chunkStrategyBlocked).catch(error => {
           this.logger.warn(`Startup search preparation failed: ${error}`);
-        }).finally(() => this.finishStartup());
+        });
     }, STARTUP_DELAY_MS);
-    this.logger.info('Startup index maintenance scheduled; BM25 prepares last, no realtime observers');
-  }
-
-  private finishStartup(): void {
-    this.releaseStartup?.();
-    this.releaseStartup = null;
+    this.logger.info('Startup index maintenance scheduled; searches can load the current BM25 index on demand');
   }
 
   private runMaintenance(prompt: boolean, includeSemantic: boolean): Promise<StartupCheckResult> {
@@ -289,6 +278,8 @@ export class AutoIndexManager {
       try {
         return includeSemantic ? await this.runCheck(prompt) : this.emptyResult(true);
       } finally {
+        // Reconciliation may wait for a user decision. Refresh after it ends,
+        // while cold searches can load the committed corpus independently.
         if (this.running && this.generation === generation) {
           await this.vectorStore?.prepareLexicalIndex?.();
         }
@@ -308,7 +299,6 @@ export class AutoIndexManager {
       clearTimeout(this.startupTimer);
       this.startupTimer = null;
     }
-    this.finishStartup();
     this.logger.info('Startup index check stopped');
   }
 
@@ -325,11 +315,7 @@ export class AutoIndexManager {
       this.startupTimer = null;
     }
     this.running = true;
-    try {
-      return await this.runMaintenance(options.promptForConfigChanges === true, true);
-    } finally {
-      this.finishStartup();
-    }
+    return this.runMaintenance(options.promptForConfigChanges === true, true);
   }
 
   private emptyResult(skipped = false): StartupCheckResult {
@@ -727,7 +713,7 @@ export class AutoIndexManager {
       );
       const status = indexStatus.get(`${identity.libraryKey}|${identity.itemKey}`);
       if (!stored) {
-        if (storedModeChanged || (item.itemType === 'book' && (!status || status.wasTruncated))) {
+        if (storedModeChanged || (usesBookChunkLimit(item.itemType) && (!status || status.wasTruncated))) {
           affected++;
           rebuildRequired++;
         }
@@ -933,10 +919,10 @@ export class AutoIndexManager {
           modelId,
         );
         const status = indexStatus.get(`${identity.libraryKey}|${identity.itemKey}`);
-        // A legacy truncated book cannot be baselined without running extraction
-        // under the new quota. Proven complete books still use the source check.
+        // A legacy truncated book or chapter needs extraction under the new
+        // quota before baselining. Complete items still use the source check.
         if (!storedFingerprint && (storedModeChanged ||
-            (item.itemType === 'book' && (!status || status.wasTruncated)))) {
+            (usesBookChunkLimit(item.itemType) && (!status || status.wasTruncated)))) {
           indexFreshnessTracker.markDirty(identity);
           rebuildItems.push(item);
           continue;

@@ -115,9 +115,13 @@ const DEFAULT_OPTIONS: Required<Pick<ChunkOptions, 'maxTokens' | 'maxChunks' | '
   maxChars: 8000,
 };
 
-/** Whole books share a larger internal budget across all indexed sources. */
+export function usesBookChunkLimit(itemType: unknown): boolean {
+  return itemType === 'book' || itemType === 'bookSection';
+}
+
+/** Books and standalone chapters share a larger budget across indexed sources. */
 export function getItemChunkLimit(itemType: unknown, standardLimit = DEFAULT_OPTIONS.maxChunks): number {
-  return itemType === 'book' ? 500 : standardLimit;
+  return usesBookChunkLimit(itemType) ? 500 : standardLimit;
 }
 
 /** Retain every source span, including leading punctuation and unfinished tails. */

@@ -16,6 +16,8 @@
 
 2026-09-09：已实现独立 JSON 快照、事务内语料修订号、分批构建、启动末尾准备和现有手动更新入口。普通写入保留会话内 BM25；清空、模型删除、关闭和重连仍使内存失效。快照匹配数据库身份、修订号、模型和算法合同，另校验 SHA-256；软件版本变化本身不使其失效。准备期间搜索等待共享任务，无双版本服务；缺失条目返回 item_not_found，中文 UI 显示“条目不存在”，MCP/REST 不返回其链接或实时元数据，十种语言包同步。format 3 保留单文件 JSON，通过分段编解码和验证让出主线程，数值列直接恢复为 typed arrays。468 项 Node 测试通过；隔离 Zotero 9.0.6 已验证冷启动、快照复用、会话内容滞后、刷新生效和修订失效。58,105 chunks 的快照约 198 MB，最终命中加载实测约 6.85 秒，最大事件循环间隔约 0.52 秒；原整份 JSON 加载约 3.94 秒、间隔约 3.27 秒。改善响应性有总耗时取舍，不能承诺无卡顿或固定秒数。隔离 Zotero 的真实设置页存储合计、刷新统计、手动更新入口和缺失条目显示/打开反馈已验收；大库构建期间能操作菜单与设置。手动完成流程使用无需 Embedding 的受控场景，修改后刷新收录由此前大库实测覆盖。
 
+2026-12-03：启动维护与 BM25 查询解耦。启动核对等待用户决定时，查询可基于已提交语料加载快照或合建一个冷缓存。核对结束后按语料修订号刷新。取消索引更新时仍可复用这份索引。
+
 ## 目录
 
 1. [与上游的关系](#1-与上游的关系)
@@ -71,7 +73,7 @@ ZotSeek-U 基于 upstream v1.19.x fork，目标是让 Zotero 成为文献管理 
 
 Full 模式在每篇 `maxChunksPerPaper` 统一上限内按严格顺序分配：Metadata/Summary 最优先 → Notes（每篇最多 30 chunks）→ PDF 使用剩余名额（`combineFullModeChunks()`）。该 30-chunk Notes 上限只约束 Full 模式。
 
-获准索引的 Zotero `book` 条目使用固定的内部总上限 500 chunks。文章和独立书籍章节 `bookSection` 使用通用 `maxChunksPerPaper` 设置。提取、Note 增量替换和逐条新鲜度指纹使用同一配额。已有整书因旧配额被截断时，下次获准写入的核对会重提取；完整整书通过常规新鲜度检查后只更新配置指纹。
+获准索引的 Zotero 图书 `book` 和独立图书章节 `bookSection` 各自使用固定的内部总上限 500 chunks。文章等其他条目使用通用 `maxChunksPerPaper` 设置。提取、Note 增量替换和逐条新鲜度指纹使用同一配额。图书或章节因旧配额被截断时，下次获准写入的核对会重新提取。完整索引通过常规新鲜度检查后只更新配置指纹。
 
 ### 2.4 模式增量切换与旧向量复用
 
@@ -334,7 +336,8 @@ MCP 工具说明补充通用证据判断提醒：判断结果时保留用户的�
 - `npm test`：Node 内建 test runner，`test/` 下 50+ 个测试文件，通过 `helpers/zotero-stub.ts` 模拟 Zotero API；覆盖 chunker、模型注册表 / 输入契约 / 输入策略、Worker 输入准备、collection 解析、索引模式切换复用、Cloud 契约等纯逻辑模块。
 - 文献级 Hybrid 的融合合同（候选并集、资格前置、K50 名次、有界加分、稳定身份、缺失向量、片段定位与缓存并发失效）已有 Node 单元测试覆盖（`hybrid-bounded-runtime.test.ts`、`hybrid-search-policy.test.ts`、`search-policy.test.ts`、`lexical-search.test.ts`、`mcp-search-contract.test.ts`）；但 mock 嵌入与条目无法判断检索质量，检索质量仍归 eval 框架管（该框架尚不在仓库内，是已知缺口）。
 - `npm run typecheck`：基于 `tsconfig.test.json` 同时检查 `src/` 与 `test/`，配合 `scripts/typecheck-baseline.json` 已知基线防回退。
-- `npm run check:versions` 校验 `package.json` / `manifest.json` / `update.json` 版本一致性；CI 仅运行该检查。
+- `npm run check:versions` 校验 `package.json` / `manifest.json` / `update.json` 版本一致性，也是 CI 的一项检查。
+- GitHub CI 通过 `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` 跳过 Node 版 ONNX 的可选 CUDA 下载。Zotero 运行包使用 WebGPU 和 WASM。
 - `src/dev/suites/` 是需要真实 Zotero 的 self-test harness（MCP 34 场景、模型加载、数据库完整性等），不能用 Node mock 替代。
 
 ### 14.2 真实 Zotero 开发代理

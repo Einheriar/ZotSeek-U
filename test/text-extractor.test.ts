@@ -49,7 +49,7 @@ function bodyPage(pageNumber: number, header: string) {
 }
 
 describe('TextExtractor PDF main-text production chain', () => {
-  test('uses one shared 500-chunk budget only for whole books in mixed batches', async () => {
+  test('applies the 500-chunk budget to books and standalone chapters in mixed batches', async () => {
     installZoteroStub();
     const extractor = new TextExtractor();
     const pages = Array.from({ length: 510 }, (_, index) => ({
@@ -72,8 +72,8 @@ describe('TextExtractor PDF main-text production chain', () => {
       ...chunkOptions,
       pdfPageFurnitureFiltering: 'off',
     });
-    assert.deepEqual(results.map(result => result.chunks.length), [500, 100, 100]);
-    assert.deepEqual(results.map(result => result.pagesIndexed), [499, 99, 99]);
+    assert.deepEqual(results.map(result => result.chunks.length), [500, 100, 500]);
+    assert.deepEqual(results.map(result => result.pagesIndexed), [499, 99, 499]);
     assert.ok(results.every(result => result.wasTruncated && result.chunks[0].type === 'summary'));
     assert.equal(chunkOptions.maxChunks, 100);
   });

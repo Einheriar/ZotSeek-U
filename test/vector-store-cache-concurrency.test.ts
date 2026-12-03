@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installZoteroStub } from './helpers/zotero-stub';
+import { AutoIndexManager } from '../src/core/auto-index-manager';
 import { VectorStoreSQLite } from '../src/core/vector-store-sqlite';
 import type { PaperEmbedding } from '../src/core/vector-store-sqlite';
 
@@ -117,6 +118,72 @@ function installIdentityAwareStub(modelId = 'multilingual-e5-base') {
 }
 
 describe('Plan 40B cache publication and single-flight', () => {
+  for (const choice of ['cancel', 'update'] as const) {
+    test(`cold search works while startup awaits a decision, then handles ${choice}`, { timeout: 3000 }, async () => {
+      const zotero = installIdentityAwareStub();
+      zotero.Prefs.set('zotseek.autoIndex', true, true);
+      let rows = [lexicalRow('OLD00001', 'existing evidence')];
+      let revision = '0';
+      let reads = 0;
+      zotero.DB = { columnQueryAsync: async (sql: string) => {
+        if (/SELECT c\.item_pk\s/i.test(sql)) reads++;
+        return lexicalColumn(sql, rows);
+      } };
+      const store = makeStore();
+      (store as any).readLexicalIdentity = async (modelId: string) => ({ databaseId: 'a'.repeat(32), revision, modelId });
+      const manager: any = new (AutoIndexManager as any)();
+      const prompted = deferred();
+      const decision = deferred<'cancel' | 'update'>();
+      manager.setVectorStore(store);
+      manager.setItemProvider(async () => []);
+      manager.inspectStartupConfigChanges = async () => ({ affected: 1, rebuildRequired: 1, checked: 1 });
+      manager.setStartupConfigChangeCallback(() => {
+        prompted.resolve();
+        return decision.promise;
+      });
+      manager.reconcileProvidedItems = async () => {
+        rows = [lexicalRow('NEW00002', 'replacement evidence')];
+        revision = '1';
+        store.invalidateCache(true);
+        return manager.emptyResult();
+      };
+
+      let tick!: () => void;
+      const originalTimer = globalThis.setTimeout;
+      (globalThis as any).setTimeout = (callback: () => void) => { tick = callback; };
+      try {
+        manager.start();
+      } finally {
+        globalThis.setTimeout = originalTimer;
+      }
+      const earlySearch = store.searchText('existing');
+      tick();
+      const maintenance = manager.maintenanceRun;
+      try {
+        await prompted.promise;
+        const searches = await Promise.all([earlySearch, store.searchText('existing')]);
+        assert.deepEqual(searches.map(hits => hits.map(hit => hit.itemKey)), [['OLD00001'], ['OLD00001']]);
+        assert.equal(revision, '0');
+        assert.equal(reads, 1, 'early searches share one cold build');
+
+        decision.resolve(choice);
+        await maintenance;
+        if (choice === 'update') {
+          assert.deepEqual((await store.searchText('replacement')).map(hit => hit.itemKey), ['NEW00002']);
+          assert.deepEqual(await store.searchText('existing'), []);
+          assert.equal(reads, 2, 'a changed revision is refreshed once');
+        } else {
+          assert.equal(revision, '0');
+          assert.deepEqual((await store.searchText('existing')).map(hit => hit.itemKey), ['OLD00001']);
+          assert.equal(reads, 1, 'cancel reuses the existing BM25 build');
+        }
+      } finally {
+        decision.resolve('cancel');
+        manager.stop();
+      }
+    });
+  }
+
   test('retains session text until explicit maintenance, sharing refresh with waiting searches', async () => {
     const zotero = installIdentityAwareStub();
     let rows = [lexicalRow('OLD00001', 'old evidence')];

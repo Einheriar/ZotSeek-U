@@ -194,7 +194,6 @@ export class VectorStoreSQLite {
   private vectorCacheBuilds = new Map<string, Promise<CachedEmbeddingRow[]>>();
   private lexicalCacheBuilds = new Map<string, Promise<T0BM25Index>>();
   private lexicalPreparation: Promise<void> | null = null;
-  private lexicalStartup: Promise<unknown> | null = null;
   private lexicalIdentity: LexicalSnapshotIdentity | null = null;
   private closed = false;
   private corpusWrites = 0;
@@ -2951,8 +2950,9 @@ export class VectorStoreSQLite {
     if (this.closed) return [];
     await this.ensureInit();
     try {
-      if (this.lexicalStartup) await this.lexicalStartup;
       if (this.closed) return [];
+      // Join actual BM25 work only. Startup reconciliation can be waiting
+      // for confirmation even though the committed corpus is searchable.
       if (this.lexicalPreparation) await this.lexicalPreparation;
       for (let attempt = 0; attempt < 2; attempt++) {
         const modelId = getActiveModelId();
@@ -3008,14 +3008,6 @@ export class VectorStoreSQLite {
         ? identity => options.candidateFilter!({ ...identity, itemId: localItemIDFromIdentity(identity) ?? undefined })
         : undefined,
     }).map(hit => ({ ...hit, itemId: localItemIDFromIdentity(hit) ?? undefined }));
-  }
-
-  /** Early searches wait for startup reconciliation instead of racing its writes. */
-  deferLexicalPreparation(until: Promise<unknown>): void {
-    this.lexicalStartup = until;
-    void until.finally(() => {
-      if (this.lexicalStartup === until) this.lexicalStartup = null;
-    }).catch(() => {});
   }
 
   /** Explicit maintenance checks the durable revision; ordinary searches do not. */

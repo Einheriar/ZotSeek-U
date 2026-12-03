@@ -75,7 +75,7 @@ describe('scoped index reconciliation', () => {
     assert.equal(snapshot.maxChunksPerPaper, runtimeMaxChunks);
   });
 
-  test('upgrades only eligible whole books to the internal quota', async () => {
+  test('upgrades eligible books and chapters to the internal quota', async () => {
     const zotero = installZoteroStub({
       'zotseek.indexingMode': 'abstract',
       'zotseek.embeddingModel': 'multilingual-e5-base',
@@ -83,14 +83,16 @@ describe('scoped index reconciliation', () => {
       'zotseek.excludeBooks': false,
       'zotseek.excludeTag': 'exclude-fixture',
     });
-    const items = ['book', 'book', 'book', 'journalArticle', 'bookSection', 'book', 'book']
-      .map((itemType, index) => ({ ...createPaper(index + 1), itemType }));
+    const items = [
+      'book', 'book', 'bookSection', 'journalArticle', 'bookSection',
+      'bookSection', 'book', 'bookSection', 'book',
+    ].map((itemType, index) => ({ ...createPaper(index + 1), itemType }));
     items[6].tags.push({ tag: 'exclude-fixture' });
     const baseConfig = autoIndexManager.getConfigFingerprint('abstract');
     const emptyNotes = noteStateFingerprint([], 'abstract');
-    // Items 3 and 6 represent an older truncated index without a fingerprint
-    // and a new book without an index, respectively.
-    const fingerprints = new Map([items[0], items[1], items[3], items[4]].map(item => [item.key, {
+    // Items 3 and 9 have truncated indexes without fingerprints. Item 6 is a
+    // new chapter with no index, and item 7 is excluded by its tag.
+    const fingerprints = new Map([items[0], items[1], items[3], items[4], items[7]].map(item => [item.key, {
       libraryKey: 'user', itemKey: item.key, modelId: 'multilingual-e5-base',
       configFingerprint: baseConfig,
       metadataFingerprint: metadataFingerprint(item),
@@ -98,8 +100,8 @@ describe('scoped index reconciliation', () => {
       noteContentFingerprint: noteContentFingerprint([], 'abstract'),
       checkedAt: '2026-08-31T00:00:00Z',
     }]));
-    const indexEntries = items.slice(0, 5).map(item => ({ libraryKey: 'user', itemKey: item.key }));
-    const truncatedKeys = new Set([items[0].key, items[2].key, items[3].key, items[4].key]);
+    const indexEntries = [...items.slice(0, 5), ...items.slice(7)].map(item => ({ libraryKey: 'user', itemKey: item.key }));
+    const truncatedKeys = new Set([items[0].key, items[2].key, items[3].key, items[4].key, items[8].key]);
     zotero.Libraries = { userLibraryID: 1, get: () => ({ libraryID: 1, libraryType: 'user' }) };
     autoIndexManager.setVectorStore({
       getIndexedIdentities: async () => indexEntries,
@@ -110,25 +112,25 @@ describe('scoped index reconciliation', () => {
       setStartupFingerprint: async (fingerprint: StartupFingerprint) => fingerprints.set(fingerprint.itemKey, fingerprint),
     });
     const before = await (autoIndexManager as any).inspectStartupConfigChanges(items);
-    assert.deepEqual(before, { affected: 3, rebuildRequired: 2, checked: 6 });
+    assert.deepEqual(before, { affected: 6, rebuildRequired: 4, checked: 8 });
 
     const original = textExtractor.extractChunksFromItem;
     textExtractor.extractChunksFromItem = async () => null;
     try {
       const reconciled = await autoIndexManager.reconcileItems(items, {
         fullIndexCallback: async candidates => {
-          assert.deepEqual(candidates.map(item => item.id), [6, 1, 3]);
+          assert.deepEqual(candidates.map(item => item.id), [6, 1, 3, 5, 9]);
           return candidates.map(item => item.id);
         },
         noteIndexCallback: async () => assert.fail('no notes changed'),
       });
       assert.equal(reconciled.failed, 0);
       assert.equal(reconciled.indexedNew, 1);
-      assert.equal(reconciled.rebuilt, 2);
-      assert.equal(reconciled.baselined, 1);
+      assert.equal(reconciled.rebuilt, 4);
+      assert.equal(reconciled.baselined, 2);
       assert.deepEqual(items.map(item => parseIndexConfigFingerprint(
         fingerprints.get(item.key)?.configFingerprint ?? '',
-      )?.maxChunksPerPaper), [500, 500, 500, 100, 100, 500, undefined]);
+      )?.maxChunksPerPaper), [500, 500, 500, 100, 500, 500, undefined, 500, 500]);
     } finally {
       textExtractor.extractChunksFromItem = original;
     }

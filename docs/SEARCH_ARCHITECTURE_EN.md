@@ -10,7 +10,7 @@ A comprehensive guide to how semantic and hybrid search works in ZotSeek.
 
 For the 2026-09-10 paper-level implementation (merged to main in `211b22e`), “Current paper-level Hybrid” is authoritative. Historical diagrams and old S/K RRF examples do not describe the current paper default.
 
-Plan 62 prepares BM25 after startup maintenance and through Check and update index. Searches wait for shared preparation. Matching snapshots load; misses release old memory before rebuilding, without dual versions. Ordinary additions, edits and deletions may retain session-stale content. Missing items return item_not_found, localized at the UI boundary. Vector and identity caches still invalidate immediately.
+The end of startup maintenance and Check and update index refresh BM25 based on the corpus revision. While a startup confirmation dialog is open, keyword and hybrid searches can load or build BM25 on demand from the committed corpus. Queries share any BM25 preparation already in progress. Matching snapshots load, and a miss releases old memory before rebuilding. Ordinary additions, edits and deletions may retain session-stale content. Missing items return item_not_found, localized at the UI boundary. Vector and identity caches still invalidate immediately.
 
 ## Table of Contents
 
@@ -1649,7 +1649,7 @@ Keyword mode keeps the top `keywordTopK` entries after this merge. Hybrid keeps 
 | `maxTokens` | model-aware | Recommended body tokens, clamped by the model policy |
 | `maxChunksPerPaper` | `100` | Max chunks per paper |
 
-The UI requires these numeric preferences to be non-empty integers within the control range. The general `maxChunksPerPaper` setting is truncated and clamped to 1–200, with non-numeric values falling back to 100. Eligible `book` items use a fixed internal budget of 500 chunks. Articles and standalone `bookSection` items use the general setting. Extraction, Full-source allocation, incremental Note replacement, and per-item freshness fingerprints share the applicable budget. Previously truncated books are re-extracted during the next reconciliation allowed to write. A non-numeric `maxTokens` or a value below 50 falls back to the active model recommendation. Result count and similarity percentage are clamped to 5–100 and 0–100, respectively.
+The UI requires these numeric preferences to be non-empty integers within the control range. The general `maxChunksPerPaper` setting is truncated and clamped to 1–200, with non-numeric values falling back to 100. Eligible `book` and standalone `bookSection` items each use a fixed internal budget of 500 chunks. Other items, including articles, use the general setting. Extraction, Full-source allocation, incremental Note replacement, and per-item freshness fingerprints share the applicable budget. Previously truncated books and chapters are re-extracted during the next reconciliation allowed to write. A non-numeric `maxTokens` or a value below 50 falls back to the active model recommendation. Result count and similarity percentage are clamped to 5–100 and 0–100, respectively.
 
 ### Chunk Size Trade-offs (Historical Note)
 

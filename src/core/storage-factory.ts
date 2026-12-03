@@ -61,7 +61,6 @@ export interface IVectorStore {
     candidateFilter?: (identity: { libraryKey: string; itemKey: string; itemId?: number }) => boolean;
   }): Promise<import('./vector-store-sqlite').IndexedTextMatch[]>;
   prepareLexicalIndex(): Promise<void>;
-  deferLexicalPreparation(until: Promise<unknown>): void;
 
   // Model-scoped helpers
   getItemsMissingModel(modelId: string): Promise<Array<{ libraryKey: string; itemKey: string }>>;

@@ -4,6 +4,19 @@ All notable changes to ZotSeek-U will be documented in this file.
 
 ## Unreleased
 
+## [0.2.9] - 2026-12-03
+
+### Fixed
+
+- Keyword and hybrid search use the committed BM25 corpus while Zotero waits
+  for a startup index-update decision. Cold loads and rebuilds can run on
+  demand. Confirmed updates refresh BM25 after reconciliation.
+- Standalone book chapters now use the same 500-chunk per-item budget as
+  whole books. Previously truncated chapters are re-extracted during the
+  next reconciliation allowed to write.
+- GitHub CI skips the optional ONNX Runtime Node CUDA download during
+  `npm ci`. The Zotero runtime uses WebGPU and WASM.
+
 ## [0.2.8] - 2026-12-02
 
 ### Added
