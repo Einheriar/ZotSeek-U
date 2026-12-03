@@ -800,7 +800,7 @@ Child Notes 在纯文本规范化之前保留 Zotero `h1` 到 `h6` 的标题结�
 4. 忠实证据存入 `chunk_text`。Note 正文完成既有拆分后，R1 仅向 `embedText` 添加 `文献：<父文献标题>` 与（如有）`章节：...`；这些人工前缀不作为引用证据展示，也不进入 BM25。
 5. 把所有表示过的路径持久化为 `sectionPaths: string[][]`，因为一个紧凑 chunk 可能包含多个相邻小节。
 
-父标题面包屑在正文分块完成后添加，因此不占用推荐的 Note 正文预算、也不改变边界。模型硬上限仍然约束最终推理输入。简报中被过滤的"基本信息"章节不会恢复。所选策略有版本标记：策略 8 引入 R1，策略 9 统一所有索引模式的 Metadata Summary。策略 10 保留句子分隔符与未完成尾句、在硬拆分时保护 Unicode code point、并约束超长的标题上下文。如果某个模型分区包含没有当前策略标记的旧 chunk，ZotSeek 保持其可搜索，但暂停写入与后台核对，直到用户显式重建索引。
+父标题面包屑在正文分块完成后添加，因此不占用推荐的 Note 正文预算、也不改变边界。模型硬上限仍然约束最终推理输入。简报中被过滤的"基本信息"章节不会恢复。所选策略有版本标记：策略 8 引入 R1，策略 9 统一所有索引模式的 Metadata Summary。策略 10 保留句子分隔符与未完成尾句、在硬拆分时保护 Unicode code point、并约束超长的标题上下文。旧策略索引仍可搜索，等待用户通过「更新索引」确认逐条更新。
 
 ### 忠实文本与输入上限（策略 10）
 
@@ -838,7 +838,7 @@ Full 模式的完整提取和 Child Note 增量替换共用同一个配额分配
 
 在同一当前策略内，每个仅模式切换都复用完全相同的共享 Summary。Abstract 到 Notes 增加 Notes；Abstract 到 Full 增加最多 30 个 Note chunk 和 PDF；Notes 到 Abstract 移除 Notes；Full 到 Abstract 移除 Notes 和 PDF。Notes 到 Full 复用兼容的 Metadata 和前 30 个目标 Note，并增加 PDF。Full 到 Notes 移除 PDF、复用既有 Notes，并只嵌入超出 Full 30-Note 上限的目标 Note。目标模式总是先提取，因此共享的每篇 chunk 上限和来源优先级仍决定最终集合。逐条替换保持原子性，所以缺失的新 embedding 不会破坏完整的旧条目索引。
 
-策略 8 和 9 无法增量升级到策略 10。旧索引保持可搜索，直到用户确认重建。重建只删除活动模型的 embedding 和指纹，把该空分区初始化为策略 10，其他模型分区不受影响。中断的重建只包含策略 10 chunk 并保留 pending scope 供恢复。Cloud 策略迁移会额外警告：旧 Cloud 覆盖会先被移除，重新嵌入可能产生 provider 费用。
+策略升级提示提供「更新索引」与「稍后」。确认后，插件只处理当前索引范围内已有索引且可判断为旧策略的条目，逐条完成原子替换。全文条目优先使用已记录的 OCR 缓存来源；只有新分块覆盖旧 PDF 文本才替换该条。来源不可用、无法确认版本或超出范围的旧索引继续保留。
 
 References v2、页眉页脚 v1 与同页装箱是默认开启的内部生产开关，可以独立关闭用于确定性 benchmark 回放。旧 chunker 的 References 规则对前处理后的页面显式禁用，防止同一内容被过滤两次。持久化的 PDF chunk 保留其 1 起始的物理 `pageNumber`；Summary 与 Note chunk 不会获得合成的 PDF 页码。
 
@@ -1333,7 +1333,7 @@ Schema v9 扩展数据库以同时保存多个模型的 embedding：
 
 ### Child Note 路径（Schema v11）
 
-Schema v11 增加可空的 `chunks.section_paths`，编码为 JSON `string[][]`。现有行以 `NULL` 原地迁移；向量不会被静默重写。独立的 `chunk_strategy_version:<modelId>` 元数据标记决定非空模型分区是否可以接收新写入。缺失或较旧的标记会暂停增量写入并提示完整重建，因此不同 Note 策略产生的 chunk 永远不会在同一个模型分区内混合。
+Schema v11 增加可空的 `chunks.section_paths`，编码为 JSON `string[][]`。现有行以 `NULL` 原地迁移；向量不会被静默重写。独立的 `chunk_strategy_version:<modelId>` 元数据标记决定非空模型分区是否可以接收新写入。标记缺失或较旧时，常规写入暂停。经用户确认的逐条策略更新可以继续，条目版本以配置指纹为准，缺失时参考模型已有的策略标记。更新完成前，新旧条目索引可以同时搜索。活动模型的旧索引都处理完成后才推进分区标记。
 
 ### 精确 PDF 来源（Schema v12）
 

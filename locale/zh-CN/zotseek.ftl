@@ -386,9 +386,13 @@ zotseek-indexing-rebuildConfirmTitle = 重建 ZotSeek 索引
 zotseek-indexing-rebuildConfirmMsg = 将先清除当前模型在所有文库（个人库和群组库）中的索引，再重建{ $scope }中约 { $count } 个条目的索引。其他模型的索引会保留。
 zotseek-indexing-rebuildOcrNotice = 全文重建默认从 PDF 文件提取正文。以前从 OCR 缓存手工导入的文字，即使缓存和留档还在，也可能从 ZotSeek 搜索结果中消失。
 zotseek-indexing-rebuildConfirmButton = 重建索引
-zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek 检测到当前模型的索引使用旧版分块策略。
-    旧索引仍可搜索，但后台增量更新已暂停，以避免新旧分块混合。请在设置中使用 “重建索引” 完成全量重建。关闭此提示不会启动重建或修改现有索引。
-    根据文献库大小和索引策略，可能需要数十分钟至几小时不等。
+zotseek-indexing-strategyUpdateTitle = 索引分块策略已更新
+zotseek-indexing-strategyUpdateMessage = { $scope }中有 { $count } 个条目的索引可以更新。更新时会逐条处理，成功后才替换该条的旧索引。现有索引仍可搜索。
+zotseek-indexing-strategyUpdateButton = 更新索引
+zotseek-indexing-strategyUpdateCloud = 索引文本将发送给已配置的云服务商，可能产生费用。
+zotseek-indexing-strategyUpdateResult = 已更新 { $updated } 条，仍有 { $remaining } 条旧索引保留。
+zotseek-indexing-strategyUpdateUnavailable = 当前索引范围内没有能确认需要更新的旧版条目。旧索引仍可搜索。
+zotseek-indexing-strategyUpdateBlocked = 请通过设置中的「检查并更新索引」处理旧版索引。
 zotseek-indexing-rebuildingTitle = 正在重建 ZotSeek 索引
 zotseek-indexing-clearingExisting = 正在清除现有索引…
 zotseek-indexing-existingCleared = ✓ 当前模型索引已清除

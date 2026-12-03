@@ -376,9 +376,13 @@ zotseek-indexing-rebuildConfirmTitle = ZotSeek 색인 재구성
 zotseek-indexing-rebuildConfirmMsg = 개인 및 그룹의 모든 라이브러리에서 현재 모델의 색인을 먼저 지운 뒤 { $scope }의 항목 약 { $count }개를 다시 색인합니다. 다른 모델의 색인은 유지됩니다.
 zotseek-indexing-rebuildOcrNotice = 전문 모드로 다시 색인할 때 기본적으로 PDF 파일을 읽습니다. 수동으로 제공한 OCR 캐시에서 읽었던 텍스트는 캐시와 백업이 남아 있어도 ZotSeek 검색 결과에서 사라질 수 있습니다.
 zotseek-indexing-rebuildConfirmButton = 색인 재구성
-zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek가 현재 모델의 색인이 이전 청크 전략을 사용하고 있음을 감지했습니다.
-    기존 색인은 검색할 수 있지만 이전 청크와 새 청크가 섞이지 않도록 백그라운드 증분 업데이트를 일시 중지했습니다. 설정에서 “색인 재구성”을 사용해 전체 재구성을 실행하세요. 이 알림을 닫아도 재구성이 시작되거나 기존 색인이 변경되지 않습니다.
-    라이브러리 크기와 색인 전략에 따라 재구성에 수십 분에서 몇 시간이 걸릴 수 있습니다.
+zotseek-indexing-strategyUpdateTitle = 색인 분할 방식이 업데이트됨
+zotseek-indexing-strategyUpdateMessage = { $scope }에서 항목 { $count }개의 색인을 업데이트할 수 있습니다. 각 항목의 업데이트가 성공한 뒤 기존 색인을 교체합니다. 기존 색인은 계속 검색할 수 있습니다.
+zotseek-indexing-strategyUpdateButton = 색인 업데이트
+zotseek-indexing-strategyUpdateCloud = 텍스트는 설정된 클라우드 제공업체로 전송되며 요금이 부과될 수 있습니다.
+zotseek-indexing-strategyUpdateResult = 항목 { $updated }개를 업데이트했습니다. 이전 색인 { $remaining }개를 유지했습니다.
+zotseek-indexing-strategyUpdateUnavailable = 선택 범위에서 업데이트 대상으로 확인된 항목이 없습니다. 이전 색인은 계속 검색할 수 있습니다.
+zotseek-indexing-strategyUpdateBlocked = 이전 색인은 설정의 ‘색인 확인 및 업데이트’에서 업데이트할 수 있습니다.
 zotseek-indexing-rebuildingTitle = ZotSeek 색인 재구성 중
 zotseek-indexing-clearingExisting = 기존 색인 지우는 중…
 zotseek-indexing-existingCleared = ✓ 현재 모델의 색인을 지웠습니다

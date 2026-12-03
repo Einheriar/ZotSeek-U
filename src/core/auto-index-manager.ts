@@ -129,6 +129,8 @@ export type ScopedReconciliationOptions = {
   noteIndexCallback?: IndexCallback;
   /** Treat every already-indexed eligible item as needing a full replacement. */
   forceFull?: boolean;
+  /** Permit only a confirmed, leased pass over existing items during a strategy transition. */
+  updateChunkStrategy?: boolean;
   /** Admit the holder of the currently active explicit-operation lease. */
   operationToken?: symbol;
 };
@@ -651,7 +653,7 @@ export class AutoIndexManager {
       const configChanges = await this.inspectStartupConfigChanges(items);
       return this.reconcileProvidedItems(items, {
         allowWrites: false,
-        persistFreshness: configChanges.affected === 0,
+        persistFreshness: !this.chunkStrategyBlocked && configChanges.affected === 0,
         purgeMissingScope: false,
       });
     } catch (error: any) {
@@ -780,8 +782,9 @@ export class AutoIndexManager {
         (allowWrites && (!fullIndexCallback || !noteIndexCallback))) {
       return this.emptyResult(true);
     }
-    if (allowWrites && this.chunkStrategyBlocked) {
-      this.logger.info('Reconciliation paused until the old chunk strategy is rebuilt');
+    const strategyUpdate = options.updateChunkStrategy === true && ownsExplicitLease && options.forceFull === true;
+    if (allowWrites && this.chunkStrategyBlocked && !strategyUpdate) {
+      this.logger.info('Reconciliation paused until old chunking strategies are updated');
       return this.emptyResult(true);
     }
     if (getActiveModelSelectionId() === SERVER_SLOT_SELECTION_ID &&
@@ -838,7 +841,7 @@ export class AutoIndexManager {
         : new Map<string, { wasTruncated: boolean }>();
       let excludedOutdated = 0;
 
-      if (allowWrites && (options.purgeMissingScope || excludedItems.length > 0)) {
+      if (allowWrites && !strategyUpdate && (options.purgeMissingScope || excludedItems.length > 0)) {
         // Missing Zotero identities and exclusion rules are global across
         // embedding models, so inspect every partition before deleting.
         const allIndexedIdentities = await this.getAllIndexedIdentities(
@@ -885,7 +888,7 @@ export class AutoIndexManager {
         snapshots.set(item.id, snapshot);
 
         if (!indexed.has(identityKey)) {
-          newItems.push(item);
+          if (!strategyUpdate) newItems.push(item);
           continue;
         }
 

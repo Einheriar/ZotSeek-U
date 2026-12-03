@@ -45,6 +45,7 @@ import {
   normalizeStoredIndexingMode,
 } from './utils/indexing-mode';
 import { autoIndexManager, IndexCallbackResult } from './core/auto-index-manager';
+import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
 import {
   assessIndexConfigFingerprint,
   assessModeOnlyIndexConfigTransition,
@@ -56,7 +57,6 @@ import { planModeTransitionReuse } from './core/index-mode-transition';
 import { indexFreshnessNotifier } from './core/index-freshness-notifier';
 import { metadataIdentityCache } from './core/metadata-identity-cache';
 import { getString } from './utils/locale';
-import { openDismissibleNotice } from './utils/prompt-notice';
 // Use stable progress window from toolkit to avoid crashes
 import { StableProgressWindow, showQuickNotification } from './utils/stable-progress';
 // UI components
@@ -143,6 +143,7 @@ import {
 interface IndexingExecutionOptions {
   headless?: boolean;
   extractionContext?: ExtractionContext;
+  updateChunkStrategy?: boolean;
   expectedModelId?: string;
   expectedMode?: IndexingMode;
   onFailure?: (stage: 'preflight' | 'configuration' | 'extraction' | 'embedding' | 'storage') => void;
@@ -384,7 +385,7 @@ class ZotSeekPlugin {
   private indexing = false;
   private indexOperationActive = false;
   private serverBackgroundSkipLogged = false;
-  private chunkStrategyNoticeShown = false;
+  private chunkStrategyNoticeModelId: string | null = null;
   private collectionMenuRegistrationID: string | null = null;
   private briefProgressWindow: StableProgressWindow | null = null;
   private briefTitles = new Map<string, string>();
@@ -649,6 +650,8 @@ class ZotSeekPlugin {
       if (this.vectorStore) {
         await itemTreeIndexColumn.register(this.vectorStore);
         this.logger.info('Item-tree index-status column registered');
+        // Do not baseline a legacy configuration during the read-only startup inspection.
+        await this.ensureChunkStrategyWritable(false);
         await autoIndexManager.restoreIndexedFreshness();
       }
     } catch (e: any) {
@@ -667,7 +670,7 @@ class ZotSeekPlugin {
 
     let skipStartupReconciliation = true;
     try {
-      const strategyWritable = await this.ensureChunkStrategyWritable(true);
+      const strategyWritable = await this.ensureChunkStrategyWritable(!resumePromptHandled);
       skipStartupReconciliation = resumePromptHandled || !strategyWritable || !this.ensureOperationalModel(false);
     } catch (e: any) {
       this.logger.warn(`Could not verify chunk strategy version: ${e?.message || e}`);
@@ -997,31 +1000,32 @@ class ZotSeekPlugin {
     }
   }
 
-  /**
-   * Prevent old and new chunk strategies from sharing one model partition.
-   * Existing vectors remain searchable; only writes and startup reconciliation
-   * pause until the user explicitly clears/rebuilds the index.
-   */
+  /** Ordinary writes wait during a strategy transition. Searches still use committed chunks. */
   private async ensureChunkStrategyWritable(
     showNotice: boolean,
     forceNotice = false,
   ): Promise<boolean> {
     const status = await this.getActiveChunkStrategyStatus();
     if (!status || !this.vectorStore) return false;
-    const { modelId, metadataKey, state } = status;
+    const { metadataKey, state } = status;
 
     if (state === 'initialize') {
       await this.vectorStore.setMetadata(metadataKey, CHUNK_STRATEGY_VERSION);
       autoIndexManager.setChunkStrategyBlocked(false);
-      this.chunkStrategyNoticeShown = false;
+      this.chunkStrategyNoticeModelId = null;
       return true;
     }
 
     const current = state === 'current';
     autoIndexManager.setChunkStrategyBlocked(!current);
-    if (!current && showNotice && (forceNotice || !this.chunkStrategyNoticeShown)) {
-      this.chunkStrategyNoticeShown = true;
-      this.showDismissibleNotice(getString('indexing-chunkStrategyRebuildRequired'));
+    if (current) this.chunkStrategyNoticeModelId = null;
+    if (!current && showNotice) {
+      if (!this.isIndexOperationBusy() && (forceNotice || this.chunkStrategyNoticeModelId !== status.modelId)) {
+        this.chunkStrategyNoticeModelId = status.modelId;
+        await this.offerChunkStrategyUpdate(status);
+      } else if (forceNotice && this.isIndexOperationBusy()) {
+        showQuickNotification(getString('indexing-strategyUpdateBlocked'), 'fail');
+      }
     }
     return current;
   }
@@ -1030,6 +1034,7 @@ class ZotSeekPlugin {
   private async getActiveChunkStrategyStatus(): Promise<{
     modelId: string;
     metadataKey: string;
+    storedVersion?: number;
     state: ChunkStrategyState;
   } | null> {
     await this.ensureStoreReady();
@@ -1039,15 +1044,97 @@ class ZotSeekPlugin {
     const metadataKey = `chunk_strategy_version:${modelId}`;
     const stats = await this.vectorStore.getPerModelStats();
     const chunkCount = stats.find(stat => stat.modelId === modelId)?.chunks ?? 0;
-    const storedVersion = Number(await this.vectorStore.getMetadata(metadataKey));
+    const rawVersion = await this.vectorStore.getMetadata(metadataKey);
+    const numericVersion = Number(rawVersion);
+    const storedVersion = Number.isInteger(numericVersion) && numericVersion > 0 ? numericVersion : undefined;
     return {
       modelId,
       metadataKey,
-      state: assessChunkStrategyState(
-        chunkCount,
-        Number.isFinite(storedVersion) ? storedVersion : undefined,
-      ),
+      storedVersion,
+      state: assessChunkStrategyState(chunkCount, storedVersion),
     };
+  }
+
+  private async offerChunkStrategyUpdate(status: { modelId: string; metadataKey: string; storedVersion?: number }): Promise<void> {
+    const store = this.vectorStore;
+    const Z = getZotero();
+    if (!store || !Z || !this.ensureOperationalModel(false)) return;
+    const operationToken = this.tryBeginIndexOperation(false);
+    if (!operationToken) return;
+    const { modelId, metadataKey, storedVersion } = status;
+    const mode = getIndexingMode(Z);
+    try {
+      const target = await this.getLibraryIndexTarget();
+      if (!target || getActiveModelId() !== modelId) return;
+      const exclusion = readIndexExclusionPolicy(Z);
+      const byIdentity = new Map<string, any>();
+      for (const item of target.items) {
+        if (!item?.isRegularItem?.() || item.deleted || item.inTrash || isItemExcludedFromIndex(item, exclusion)) continue;
+        const identity = identityFromItem(item);
+        if (identity) byIdentity.set(`${identity.libraryKey}|${identity.itemKey}`, item);
+      }
+      const candidates: any[] = [];
+      let pending = 0;
+      for (const identity of await store.getIndexedIdentities(modelId)) {
+        const { libraryKey, itemKey } = identity;
+        const fingerprint = await store.getStartupFingerprint(libraryKey, itemKey, modelId);
+        const version = getIndexedChunkStrategy(fingerprint?.configFingerprint, storedVersion);
+        if (version === CHUNK_STRATEGY_VERSION) continue;
+        pending++;
+        const item = byIdentity.get(`${libraryKey}|${itemKey}`);
+        if (item && version !== undefined && version < CHUNK_STRATEGY_VERSION) candidates.push(item);
+      }
+      if (getActiveModelId() !== modelId || getIndexingMode(Z) !== mode) return;
+      if (pending === 0) {
+        await store.setMetadata(metadataKey, CHUNK_STRATEGY_VERSION);
+        autoIndexManager.setChunkStrategyBlocked(false);
+        return;
+      }
+      if (candidates.length === 0) {
+        showQuickNotification(getString('indexing-strategyUpdateUnavailable'), 'fail');
+        return;
+      }
+      let message = getString('indexing-strategyUpdateMessage', { count: candidates.length, scope: target.scopeLabel });
+      if (getActiveModel().runtime === 'cloud') {
+        message += '\n\n' + getString('indexing-strategyUpdateCloud');
+      }
+      const confirmed = openIndexConfirmationPrompt(
+        Services?.prompt,
+        Z.getMainWindow(),
+        getString('indexing-strategyUpdateTitle'),
+        message,
+        getString('indexing-strategyUpdateButton'),
+        getString('indexing-configChangeLater'),
+      );
+      if (!confirmed || getActiveModelId() !== modelId || getIndexingMode(Z) !== mode) return;
+
+      const result = await autoIndexManager.reconcileItems(candidates, {
+        updateChunkStrategy: true,
+        forceFull: true,
+        operationToken,
+        fullIndexCallback: items => this.indexItemsCandidates(items, undefined, {
+          expectedModelId: modelId,
+          expectedMode: mode,
+          updateChunkStrategy: true,
+        }),
+      });
+      const remaining = pending - result.rebuilt;
+      if (remaining === 0 && getActiveModelId() === modelId) {
+        await store.setMetadata(metadataKey, CHUNK_STRATEGY_VERSION);
+        autoIndexManager.setChunkStrategyBlocked(false);
+      }
+      itemTreeIndexColumn.invalidate();
+      await store.prepareLexicalIndex();
+      showQuickNotification(getString('indexing-strategyUpdateResult', {
+        updated: result.rebuilt,
+        remaining,
+      }), remaining ? 'fail' : 'success');
+    } catch (error: any) {
+      this.logger.error(`Chunk strategy update failed: ${error?.message || error}`);
+      this.showAlert(getString('indexing-failed', { error: error?.message || error }));
+    } finally {
+      this.endIndexOperation(operationToken);
+    }
   }
 
   onMainWindowLoad(window: Window): void {
@@ -1324,7 +1411,7 @@ class ZotSeekPlugin {
         baselined: 0, removed: 0, unchanged: 0, outdated: 0, failed: 0, skipped: true, paused: false,
       };
     }
-    if (!await this.ensureChunkStrategyWritable(true)) {
+    if (!await this.ensureChunkStrategyWritable(true, true)) {
       await this.vectorStore?.prepareLexicalIndex();
       return {
         checked: 0, indexedNew: 0, rebuilt: 0, notesUpdated: 0,
@@ -2113,6 +2200,7 @@ class ZotSeekPlugin {
       return;
     }
     if (!this.ensureOperationalModel(true)) return;
+    if (!await this.ensureChunkStrategyWritable(true, true)) return;
 
     const Z = getZotero();
     if (!Z) return;
@@ -2333,6 +2421,64 @@ class ZotSeekPlugin {
     }
   }
 
+  private async extractChunkStrategyBatch(
+    items: any[],
+    mode: IndexingMode,
+    modelId: string,
+    onProgress: (progress: { current: number; currentTitle: string }) => void,
+  ): Promise<ExtractedChunks[]> {
+    const store = this.vectorStore!;
+    const batch: ExtractedChunks[] = [];
+    for (const [index, item] of items.entries()) {
+      onProgress({ current: index + 1, currentTitle: item.getField('title') });
+      const identity = identityFromItem(item);
+      if (!identity) continue;
+      const { libraryKey, itemKey } = identity;
+      try {
+        const previous = await store.getChunkTextsBySources(libraryKey, itemKey, PDF_SOURCES, modelId);
+        if (previous.length === 0) {
+          const extracted = await textExtractor.extractChunksFromItem(item, mode);
+          if (extracted) batch.push(extracted);
+          continue;
+        }
+        if (mode !== 'full') continue;
+
+        const stored = await store.getItemIndexSources(libraryKey, itemKey, modelId);
+        const { lastPdfAttempt } = await readItemIndexAttempt(store, libraryKey, itemKey, modelId);
+        const cached = (lastPdfAttempt?.pdfDiagnostic.textSource ?? lastPdfAttempt?.pdfTextSource) === 'zotero-fulltext-cache';
+        const attemptedKey = lastPdfAttempt?.pdfDiagnostic.attachmentKey || lastPdfAttempt?.pdfAttachmentKey;
+        const key = stored.pdfAttachmentKey || (cached ? attemptedKey : undefined);
+        const useCache = cached && key === attemptedKey;
+        const preservesPdf = (candidate: ExtractedChunks | null) => candidate !== null &&
+          preservesIndexedPdfText(previous, candidate.chunks
+            .filter(chunk => PDF_SOURCES.some(source => source === chunk.type))
+            .map(chunk => chunk.text));
+
+        let extracted = useCache && !key ? null : await textExtractor.extractChunksFromItem(item, mode, undefined, {
+          pdfAttachmentKey: key,
+          ...(useCache ? { pdfTextSource: 'zotero-fulltext-cache' } : {}),
+        });
+        if (!useCache && !preservesPdf(extracted)) {
+          const fallbackKey = key || extracted?.pdfDiagnostic?.attachmentKey;
+          if (fallbackKey) {
+            extracted = await textExtractor.extractChunksFromItem(item, mode, undefined, {
+              pdfAttachmentKey: fallbackKey,
+              pdfTextSource: 'zotero-fulltext-cache',
+            });
+          }
+        }
+        if (extracted && preservesPdf(extracted)) {
+          batch.push(extracted);
+        } else {
+          this.logger.warn(`Chunk strategy update preserved old PDF text for ${libraryKey}/${itemKey}`);
+        }
+      } catch (error: any) {
+        this.logger.warn(`Chunk strategy extraction failed for ${libraryKey}/${itemKey}: ${error?.message || error}`);
+      }
+    }
+    return batch;
+  }
+
   /** Index candidates already classified as new or needing a full rebuild. */
   private async indexItemsCandidates(
     items: any[],
@@ -2347,7 +2493,8 @@ class ZotSeekPlugin {
     // Explicit indexing actions must fail before opening a progress window and
     // must always explain why, even if startup already displayed this notice.
     try {
-      if (!await this.ensureChunkStrategyWritable(!executionOptions.headless, !executionOptions.headless)) {
+      if (!executionOptions.updateChunkStrategy &&
+          !await this.ensureChunkStrategyWritable(!executionOptions.headless, !executionOptions.headless)) {
         executionOptions.onFailure?.('preflight');
         return { successfulIds: [], paused: false };
       }
@@ -2378,6 +2525,8 @@ class ZotSeekPlugin {
       stopTooltip: getString('indexing-pauseTooltip'),
       stopCallback: () => {
         embeddingPipeline.cancelPendingRequests();
+        // The strategy prompt can discover remaining work from per-item fingerprints.
+        if (executionOptions.updateChunkStrategy) return true;
         // Persist even small explicit scopes when the user deliberately pauses.
         // The normal crash-recovery threshold remains unchanged.
         if (scope) {
@@ -2464,25 +2613,24 @@ class ZotSeekPlugin {
         progressWindow.setHeadline(getString('indexing-batchExtracting', { current: batchNumber, total: totalBatches }));
         this.logger.info(`Batch ${batchNumber}/${totalBatches}: Extracting ${batchItems.length} items`);
 
-        const extractedBatch = await textExtractor.extractChunksFromItems(
-          batchItems,
-          indexingMode,
-          undefined,
-          (progress) => {
-            if (progressWindow.isStopRequested()) {
-              throw new Error('Paused by user');
-            }
-            if (progressWindow.isCancelled()) {
-              throw new Error('Cancelled by user');
-            }
-            progressWindow.updateProgressWithETA(
-              `Batch ${batchNumber}/${totalBatches}: ${progress.currentTitle}`,
-              batchStart + progress.current,
-              itemsToIndex.length
-            );
-          },
-          executionOptions.extractionContext,
-        );
+        const reportExtraction = (progress: { current: number; currentTitle: string }) => {
+          if (progressWindow.isStopRequested()) {
+            throw new Error('Paused by user');
+          }
+          if (progressWindow.isCancelled()) {
+            throw new Error('Cancelled by user');
+          }
+          progressWindow.updateProgressWithETA(
+            `Batch ${batchNumber}/${totalBatches}: ${progress.currentTitle}`,
+            batchStart + progress.current,
+            itemsToIndex.length
+          );
+        };
+        const extractedBatch = executionOptions.updateChunkStrategy
+          ? await this.extractChunkStrategyBatch(batchItems, indexingMode, indexingModelId, reportExtraction)
+          : await textExtractor.extractChunksFromItems(
+            batchItems, indexingMode, undefined, reportExtraction, executionOptions.extractionContext,
+          );
 
         const batchSkipped = batchItems.length - extractedBatch.length;
         totalItemsSkipped += batchSkipped;
@@ -2672,10 +2820,10 @@ class ZotSeekPlugin {
       // Global legacy metadata is only safe to advance when every candidate
       // completed. Per-item fingerprints preserve mixed progress, but an old
       // fingerprint-less item still relies on this value after a restart.
-      if (successfulItemIds.length === itemsToIndex.length) {
+      if (!executionOptions.updateChunkStrategy && successfulItemIds.length === itemsToIndex.length) {
         await this.vectorStore!.setMetadata('indexingMode', indexingMode);
         this.logger.info(`Stored indexing mode '${indexingMode}' in metadata`);
-      } else {
+      } else if (!executionOptions.updateChunkStrategy) {
         this.logger.warn(
           `Indexing mode metadata remains unchanged because only ` +
           `${successfulItemIds.length}/${itemsToIndex.length} candidates completed`,
@@ -3419,23 +3567,6 @@ class ZotSeekPlugin {
       }
     } catch (error) {
       this.logger.error('Failed to show alert:', error);
-    }
-  }
-
-  /**
-   * Show an informational prompt that may be dismissed through any standard
-   * close path. `alert()` requires an explicit OK acknowledgement in Zotero 9,
-   * so its title-bar close button does not dismiss the old-index notice.
-   */
-  private showDismissibleNotice(message: string, title = 'ZotSeek'): void {
-    const Z = getZotero();
-    const win = Z?.getMainWindow();
-    if (!win) return;
-
-    try {
-      openDismissibleNotice(Services.prompt, win, title, message);
-    } catch (error) {
-      this.logger.error('Failed to show dismissible notice:', error);
     }
   }
 

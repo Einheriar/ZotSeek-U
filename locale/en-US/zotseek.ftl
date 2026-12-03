@@ -386,9 +386,13 @@ zotseek-indexing-rebuildConfirmTitle = Rebuild ZotSeek Index
 zotseek-indexing-rebuildConfirmMsg = This clears the current model’s index across all libraries, including personal and group libraries, then rebuilds the index for about { $count } items in { $scope }. Other models’ indexes are kept.
 zotseek-indexing-rebuildOcrNotice = A full-text rebuild reads directly from PDF files by default. Text previously indexed from a manually supplied OCR cache may disappear from ZotSeek search even if the OCR cache and backup files still exist.
 zotseek-indexing-rebuildConfirmButton = Rebuild Index
-zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek detected that the current model's index uses an older chunking strategy.
-    The existing index remains searchable, but background incremental updates are paused to avoid mixing old and new chunks. Use "Rebuild Index" in Settings to perform a full rebuild. Dismissing this notice does not start a rebuild or modify the existing index.
-    Depending on the library size and indexing strategy, the rebuild may take from tens of minutes to several hours.
+zotseek-indexing-strategyUpdateTitle = Index chunking strategy updated
+zotseek-indexing-strategyUpdateMessage = Items eligible for an index update in { $scope } total { $count }. Each item’s old index is replaced after its update succeeds. Existing indexes remain searchable.
+zotseek-indexing-strategyUpdateButton = Update Index
+zotseek-indexing-strategyUpdateCloud = Indexed text is sent to the configured cloud provider and may incur charges.
+zotseek-indexing-strategyUpdateResult = Items updated { $updated }. Old item indexes retained { $remaining }.
+zotseek-indexing-strategyUpdateUnavailable = No items in the selected scope can be confirmed as eligible for this update. The old index remains searchable.
+zotseek-indexing-strategyUpdateBlocked = Use Check and Update Index in Settings to update the old indexes.
 zotseek-indexing-rebuildingTitle = Rebuilding ZotSeek Index
 zotseek-indexing-clearingExisting = Clearing existing index...
 zotseek-indexing-existingCleared = ✓ Current model index cleared

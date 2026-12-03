@@ -1173,6 +1173,65 @@ describe('scoped index reconciliation', () => {
     }
   });
 
+  test('confirmed strategy updates only replace existing eligible items under the explicit lease', async () => {
+    const zotero = installZoteroStub({
+      'zotseek.embeddingModel': 'multilingual-e5-base',
+      'zotseek.indexingMode': 'abstract',
+      'zotseek.excludeBooks': true,
+    });
+    const legacy = createPaper(1);
+    const excluded = { ...createPaper(2), itemType: 'book' };
+    const fresh = createPaper(3);
+    zotero.Libraries = {
+      userLibraryID: 1,
+      get: () => ({ libraryID: 1, libraryType: 'user' }),
+    };
+    zotero.Items = {
+      get: () => legacy,
+      getAsync: async () => [],
+    };
+    const calls: number[][] = [];
+    let removed = 0;
+    autoIndexManager.setVectorStore({
+      getIndexedIdentities: async () => [legacy, excluded].map(item => ({ libraryKey: 'user', itemKey: item.key })),
+      getMetadata: async () => 'abstract',
+      setStartupFingerprint: async () => {},
+      deleteItem: async () => { removed++; },
+    });
+    autoIndexManager.setChunkStrategyBlocked(true);
+    const originalExtract = textExtractor.extractChunksFromItem;
+    (textExtractor as any).extractChunksFromItem = async () => ({ chunks: [], wasTruncated: false });
+    const items = [legacy, excluded, fresh];
+    const options = {
+      forceFull: true,
+      updateChunkStrategy: true,
+      fullIndexCallback: async (candidates: any[]) => {
+        calls.push(candidates.map(item => item.id));
+        return candidates.map(item => item.id);
+      },
+      noteIndexCallback: async () => [],
+    };
+    try {
+      assert.equal((await autoIndexManager.reconcileItems(items, options)).skipped, true);
+      const operationToken = autoIndexManager.tryBeginExplicitOperation();
+      assert.ok(operationToken);
+      try {
+        const result = await autoIndexManager.reconcileItems(items, { ...options, operationToken });
+        assert.deepEqual(calls, [[legacy.id]]);
+        assert.equal(result.rebuilt, 1);
+        assert.equal(result.indexedNew, 0);
+        assert.equal(removed, 0);
+      } finally {
+        autoIndexManager.endExplicitOperation(operationToken);
+      }
+    } finally {
+      autoIndexManager.setChunkStrategyBlocked(false);
+      (textExtractor as any).extractChunksFromItem = originalExtract;
+      autoIndexManager.setVectorStore(null);
+      indexFreshnessTracker.clearAll();
+    }
+  });
+
   test('an explicit operation reservation blocks reconciliation before any reads', async () => {
     installZoteroStub();
     let reads = 0;

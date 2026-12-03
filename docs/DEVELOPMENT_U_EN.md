@@ -77,7 +77,7 @@ Eligible Zotero `book` and standalone `bookSection` items each use a fixed inter
 
 ### 2.4 Incremental mode transitions and vector reuse
 
-Switching modes does not necessarily recompute everything (`src/core/index-mode-transition.ts`): only when a per-item versioned configuration fingerprint proves that everything except the mode is unchanged (index contract, maxChunks, chunk strategy version, model input policy, model ID) can target chunks be matched exactly against old source + `chunk_text` + `sectionPaths` and reuse their existing embeddings, computing only what is missing. Anything unprovable or simultaneously changed triggers a full recompute; replacement is always atomic via `replaceItemModelChunks()`. The preferences pane and startup flow surface the mismatch and offer "check and update / rebuild / cancel".
+Switching modes does not necessarily recompute everything (`src/core/index-mode-transition.ts`): only when a per-item versioned configuration fingerprint proves that everything except the mode is unchanged (index contract, maxChunks, chunk strategy version, model input policy, model ID) can target chunks be matched exactly against old source + `chunk_text` + `sectionPaths` and reuse their existing embeddings, computing only what is missing. Anything unprovable or simultaneously changed triggers a full recompute; replacement is always atomic via `replaceItemModelChunks()`. At startup a settings mismatch offers Check and Update or Later.
 
 ## 3. Structured Child Note Chunking [Shipped]
 
@@ -88,7 +88,7 @@ Metadata + Notes and Full mode index Zotero child notes. The fork distinguishes 
 
 Key data contract: every Note chunk stores three layers — the faithful evidence text `text`, the embedding-only input `embedText`, and persisted section paths `sectionPaths: string[][]` (schema v11 `section_paths`). Structural context only feeds the semantic input and must never pollute what the user sees; all four indexing paths consume `embedText ?? text`.
 
-The note-specific strategy version `NOTE_CHUNK_STRATEGY_VERSION` went 2 → 3 → 4 (composed reference filtering); after unification with the general strategy the production value is `CHUNK_STRATEGY_VERSION = 10` (`src/utils/chunker.ts`). Chunk strategy upgrades require a full rebuild: the plugin prompts for a rebuild and pauses incremental updates, but never auto-deletes the user's index — the old index stays searchable until the rebuild completes.
+The note-specific strategy version `NOTE_CHUNK_STRATEGY_VERSION` went 2 → 3 → 4 (composed reference filtering); after unification with the general strategy the production value is `CHUNK_STRATEGY_VERSION = 10` (`src/utils/chunker.ts`). When ZotSeek identifies items indexed with an older strategy under the selected model, it offers Update Index or Later. On confirmation, it replaces eligible items individually within the configured scope. Each old item index remains searchable until its replacement succeeds.
 
 Additionally, when keyword search hits a child note, the fallback `matchedChunk` is a bounded snippet of at most 1200 Unicode characters centered on the query terms, instead of the beginning of the whole note.
 
@@ -212,7 +212,7 @@ Idle compaction skips active searches. A new query arriving after compaction has
 The preferences pane converged to three buttons whose semantics match the actual behavior:
 
 - **Check and update index** (daily main operation): adds missing items, replaces items whose content or configuration changed, skips unchanged ones, and purges index identities that disappeared from Zotero; supports failure retry and resumable checkpoints.
-- **Rebuild index**: starts from Maintenance and Repair in preferences. The confirmation gives the clearing and rebuilding scopes separately. Local models, local inference servers, and cloud chunking-strategy migrations clear the active model’s index across all libraries before rebuilding the selected scope. Routine cloud rebuilds replace each item after it succeeds. The confirmation explains potential cloud charges and that text manually indexed from an OCR cache can disappear from search.
+- **Rebuild index**: starts from Maintenance and Repair in preferences. The confirmation gives the clearing and rebuilding scopes separately. Local models, local inference servers, and an explicit full rebuild of a cloud index using an older strategy clear the active model’s index across all libraries before rebuilding the selected scope. Routine cloud rebuilds replace each item after it succeeds. The confirmation explains potential cloud charges and that text manually indexed from an OCR cache can disappear from search.
 - **Clear index** (dangerous): deletes without rebuilding.
 
 At startup, a configuration-fingerprint mismatch offers Check and Update or Later. The prompt explains whether the settings change requires reprocessing existing items. The check also handles new items, content changes, and index records due for removal. Choosing Later or closing the dialog skips the current startup reconciliation. The context-menu entries for selected items and the current collection share the startup freshness checks.
@@ -284,7 +284,7 @@ On top of upstream's `search` / `find_similar` / `index_status` (full usage in [
 - Search settings gained a "default search mode" dropdown (Semantic / Keyword / Hybrid, default `hybrid`, reusing the existing preference key); dropdown width tuned to avoid Chinese truncation.
 - An already-open VTable search window receives a new initial query and `excludeItemId` through its controller instead of a stale hard-coded input ID. Reusing the window for “Find Related” therefore refreshes the query and still excludes the source item.
 - The About section displays the runtime plugin version passed by bootstrap and links to this fork's repository, `https://github.com/Einheriar/ZotSeek-U`; the version is not hard-coded in XHTML or locale resources.
-- Legacy `alert` prompts such as chunk-strategy-upgrade notices became cancellable `confirm` dialogs (closing triggers no rebuild).
+- The chunk strategy prompt offers Update Index and Later.
 - Known non-blocking UI issue: multiple bottom-right notification windows can overlap; assessed and accepted as-is.
 
 ## 13. LLM Literature Briefs

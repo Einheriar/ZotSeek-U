@@ -386,9 +386,13 @@ zotseek-indexing-rebuildConfirmTitle = Reconstruir el índice de ZotSeek
 zotseek-indexing-rebuildConfirmMsg = Primero se borrará el índice del modelo actual en todas las bibliotecas personales y de grupo. Después se reconstruirá el índice de unos { $count } elementos en { $scope }. Se conservarán los índices de otros modelos.
 zotseek-indexing-rebuildOcrNotice = Una reconstrucción en modo de texto completo lee los archivos PDF de forma predeterminada. El texto indexado antes desde una caché OCR proporcionada manualmente puede desaparecer de la búsqueda de ZotSeek aunque las copias y la caché sigan disponibles.
 zotseek-indexing-rebuildConfirmButton = Reconstruir índice
-zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek ha detectado que el índice del modelo actual utiliza una estrategia de fragmentación anterior.
-    El índice existente sigue disponible para búsquedas, pero las actualizaciones incrementales en segundo plano se han pausado para evitar mezclar fragmentos antiguos y nuevos. Usa «Reconstruir índice» en Ajustes para realizar una reconstrucción completa. Cerrar este aviso no inicia una reconstrucción ni modifica el índice existente.
-    Según el tamaño de la biblioteca y la estrategia de indexación, la reconstrucción puede tardar desde varias decenas de minutos hasta varias horas.
+zotseek-indexing-strategyUpdateTitle = Estrategia de segmentación actualizada
+zotseek-indexing-strategyUpdateMessage = Total de elementos que se pueden actualizar en { $scope } = { $count }. El índice anterior de cada elemento se reemplaza cuando la actualización termina correctamente. Los índices existentes siguen disponibles para búsquedas.
+zotseek-indexing-strategyUpdateButton = Actualizar índice
+zotseek-indexing-strategyUpdateCloud = El texto se envía al proveedor en la nube configurado y puede generar cargos.
+zotseek-indexing-strategyUpdateResult = Elementos actualizados { $updated }. Entradas del índice anterior conservadas { $remaining }.
+zotseek-indexing-strategyUpdateUnavailable = No se han encontrado elementos que cumplan los requisitos para esta actualización en el ámbito seleccionado. El índice anterior sigue disponible para búsquedas.
+zotseek-indexing-strategyUpdateBlocked = Usa «Comprobar y actualizar el índice» en Ajustes para actualizar los índices anteriores.
 zotseek-indexing-rebuildingTitle = Reconstruyendo el índice de ZotSeek
 zotseek-indexing-clearingExisting = Borrando el índice existente…
 zotseek-indexing-existingCleared = ✓ Índice del modelo actual borrado

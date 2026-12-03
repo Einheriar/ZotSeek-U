@@ -386,9 +386,13 @@ zotseek-indexing-rebuildConfirmTitle = สร้างดัชนี ZotSeek �
 zotseek-indexing-rebuildConfirmMsg = ระบบจะล้างดัชนีของโมเดลปัจจุบันในคลังส่วนตัวและคลังกลุ่มทั้งหมดก่อน แล้วสร้างดัชนีใหม่ให้ประมาณ { $count } รายการใน { $scope } ดัชนีของโมเดลอื่นจะยังคงอยู่
 zotseek-indexing-rebuildOcrNotice = การสร้างดัชนีเนื้อหาเต็มใหม่จะอ่านข้อความจากไฟล์ PDF ตามค่าเริ่มต้น ข้อความจากแคช OCR ที่เพิ่มเองอาจหายไปจากผลค้นหาของ ZotSeek แม้แคชและไฟล์สำรองจะยังอยู่
 zotseek-indexing-rebuildConfirmButton = สร้างดัชนีใหม่
-zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek ตรวจพบว่าดัชนีของโมเดลปัจจุบันใช้กลยุทธ์การแบ่งชิ้นข้อมูลรุ่นเก่า
-    ดัชนีที่มีอยู่ยังค้นหาได้ แต่จะหยุดการอัปเดตส่วนเพิ่มเบื้องหลังเพื่อป้องกันการผสมชิ้นข้อมูลเก่าและใหม่ ใช้ “สร้างดัชนีใหม่” ในการตั้งค่าเพื่อสร้างใหม่ทั้งหมด การปิดประกาศนี้จะไม่เริ่มสร้างใหม่และไม่แก้ไขดัชนีที่มีอยู่
-    การสร้างดัชนีใหม่อาจใช้เวลาตั้งแต่หลายสิบนาทีถึงหลายชั่วโมง ขึ้นอยู่กับขนาดไลบรารีและกลยุทธ์การสร้างดัชนี
+zotseek-indexing-strategyUpdateTitle = วิธีแบ่งข้อความสำหรับดัชนีได้รับการอัปเดต
+zotseek-indexing-strategyUpdateMessage = มีรายการที่อัปเดตดัชนีได้ { $count } รายการใน { $scope } ดัชนีเดิมของแต่ละรายการจะถูกแทนที่เมื่ออัปเดตสำเร็จ ดัชนีที่มีอยู่ยังค้นหาได้
+zotseek-indexing-strategyUpdateButton = อัปเดตดัชนี
+zotseek-indexing-strategyUpdateCloud = ระบบจะส่งข้อความไปยังผู้ให้บริการคลาวด์ที่ตั้งไว้และอาจมีค่าบริการ
+zotseek-indexing-strategyUpdateResult = อัปเดตแล้ว { $updated } รายการ คงดัชนีเดิมไว้ { $remaining } รายการ
+zotseek-indexing-strategyUpdateUnavailable = ไม่พบรายการที่ยืนยันว่าอัปเดตได้ในขอบเขตที่เลือก ดัชนีเดิมยังค้นหาได้
+zotseek-indexing-strategyUpdateBlocked = ใช้ “ตรวจสอบและอัปเดตดัชนี” ในการตั้งค่าเพื่ออัปเดตดัชนีเดิม
 zotseek-indexing-rebuildingTitle = กำลังสร้างดัชนี ZotSeek ใหม่
 zotseek-indexing-clearingExisting = กำลังล้างดัชนีที่มีอยู่…
 zotseek-indexing-existingCleared = ✓ ล้างดัชนีของโมเดลปัจจุบันแล้ว

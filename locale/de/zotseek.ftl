@@ -386,9 +386,13 @@ zotseek-indexing-rebuildConfirmTitle = ZotSeek-Index neu erstellen
 zotseek-indexing-rebuildConfirmMsg = Der Index des aktuellen Modells wird zuerst für alle persönlichen und Gruppenbibliotheken gelöscht. Anschließend wird der Index für etwa { $count } Einträge in { $scope } neu erstellt. Die Indizes anderer Modelle bleiben erhalten.
 zotseek-indexing-rebuildOcrNotice = Bei der Neuindizierung im Volltextmodus wird standardmäßig die PDF-Datei gelesen. Text aus einem manuell bereitgestellten OCR-Cache kann aus den ZotSeek-Suchergebnissen verschwinden, selbst wenn Cache und Sicherungen noch vorhanden sind.
 zotseek-indexing-rebuildConfirmButton = Index neu erstellen
-zotseek-indexing-chunkStrategyRebuildRequired = ZotSeek hat erkannt, dass der Index des aktuellen Modells eine ältere Chunk-Strategie verwendet.
-    Der vorhandene Index bleibt durchsuchbar, aber inkrementelle Hintergrundaktualisierungen sind pausiert, um eine Mischung alter und neuer Chunks zu vermeiden. Verwenden Sie in den Einstellungen „Index neu erstellen“, um den Index vollständig neu aufzubauen. Das Schließen dieses Hinweises startet keinen Neuaufbau und ändert den vorhandenen Index nicht.
-    Je nach Bibliotheksgröße und Indexierungsstrategie kann der Neuaufbau zwischen mehreren zehn Minuten und mehreren Stunden dauern.
+zotseek-indexing-strategyUpdateTitle = Segmentierungsstrategie aktualisiert
+zotseek-indexing-strategyUpdateMessage = In { $scope } kommen { $count } Einträge für eine Indexaktualisierung infrage. Der alte Index eines Eintrags wird nach erfolgreicher Aktualisierung ersetzt. Vorhandene Indizes bleiben durchsuchbar.
+zotseek-indexing-strategyUpdateButton = Index aktualisieren
+zotseek-indexing-strategyUpdateCloud = Der Text wird an den konfigurierten Cloud-Anbieter gesendet. Dabei können Kosten entstehen.
+zotseek-indexing-strategyUpdateResult = Aktualisierte Einträge { $updated }. Beibehaltene alte Indexeinträge { $remaining }.
+zotseek-indexing-strategyUpdateUnavailable = Im gewählten Bereich konnten keine Einträge für diese Aktualisierung bestätigt werden. Der alte Index bleibt durchsuchbar.
+zotseek-indexing-strategyUpdateBlocked = Verwenden Sie in den Einstellungen „Index prüfen und aktualisieren“, um alte Indizes zu aktualisieren.
 zotseek-indexing-rebuildingTitle = ZotSeek-Index wird neu erstellt
 zotseek-indexing-clearingExisting = Vorhandener Index wird gelöscht…
 zotseek-indexing-existingCleared = ✓ Index des aktuellen Modells gelöscht

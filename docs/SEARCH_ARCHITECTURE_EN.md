@@ -940,13 +940,12 @@ the shared per-paper chunk cap and source priority still determine the final set
 The per-item replacement remains atomic, so a missing new embedding cannot
 destroy a complete old item index.
 
-Strategies 8 and 9 cannot be updated incrementally into strategy 10. The old index stays
-searchable until the user confirms a rebuild. Rebuild deletes only the active
-model's embeddings and fingerprints, initializes that empty partition as
-strategy 10, and leaves other model partitions intact. An interrupted rebuild
-contains only strategy-10 chunks and retains a pending scope for recovery. Cloud
-strategy migration additionally warns that old Cloud coverage is removed first
-and that re-embedding may incur provider charges.
+A strategy upgrade offers Update Index and Later. On confirmation, ZotSeek
+updates only existing items that are known to use an older strategy and are in
+the configured indexing scope. Each item is replaced atomically after success.
+Full-text items prefer a recorded OCR cache source. A replacement must cover
+the previously indexed PDF text. Unavailable sources, unknown item versions
+and items outside the configured scope retain their previous indexes.
 
 References v2, page-furniture v1 and same-page packing are internal production
 switches that default on and can be disabled independently for deterministic
@@ -1541,7 +1540,7 @@ The per-item status columns (`was_truncated`, `pages_indexed`, `pages_total`) th
 
 ### Child Note Paths (Schema v11)
 
-Schema v11 adds nullable `chunks.section_paths`, encoded as JSON `string[][]`. Existing rows migrate in place with `NULL`; vectors are not silently rewritten. The independent `chunk_strategy_version:<modelId>` metadata marker determines whether a non-empty model partition may receive new writes. Missing or older markers pause incremental writes and prompt for a full rebuild, so chunks produced by different Note strategies are never mixed within one model partition.
+Schema v11 adds nullable `chunks.section_paths`, encoded as JSON `string[][]`. Existing rows migrate in place with `NULL`; vectors are not silently rewritten. The independent `chunk_strategy_version:<modelId>` metadata marker determines whether a non-empty model partition may receive new writes. Missing or older markers pause ordinary writes. A confirmed item-by-item strategy update can proceed. The per-item configuration fingerprint takes precedence over the legacy model marker. Old and newly updated items remain searchable during a transition. The model marker advances once all legacy indexed items for that model have been updated.
 
 ### Exact PDF Source (Schema v12)
 

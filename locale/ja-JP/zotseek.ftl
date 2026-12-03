@@ -376,9 +376,13 @@ zotseek-indexing-rebuildConfirmTitle = ZotSeekインデックスを再構築
 zotseek-indexing-rebuildConfirmMsg = 現在のモデルのインデックスを、個人およびグループの全ライブラリから削除します。その後、{ $scope }の約 { $count } 件を再構築します。他のモデルのインデックスは保持します。
 zotseek-indexing-rebuildOcrNotice = 全文モードの再構築では既定で PDF ファイルから読み取ります。手動で用意した OCR キャッシュからインデックス化した文章は、キャッシュやバックアップが残っていても ZotSeek の検索結果から消える場合があります。
 zotseek-indexing-rebuildConfirmButton = インデックスを再構築
-zotseek-indexing-chunkStrategyRebuildRequired = 現在のモデルのインデックスが古いチャンク戦略を使用していることをZotSeekが検出しました。
-    既存のインデックスは検索できますが、古いチャンクと新しいチャンクの混在を避けるため、バックグラウンドの増分更新を一時停止しています。設定の「インデックスを再構築」を使って完全に再構築してください。この通知を閉じても再構築は開始されず、既存のインデックスも変更されません。
-    ライブラリの規模とインデックス戦略によっては、再構築に数十分から数時間かかる場合があります。
+zotseek-indexing-strategyUpdateTitle = インデックスの分割方法が更新されました
+zotseek-indexing-strategyUpdateMessage = { $scope }の { $count } 件のインデックスを更新できます。各項目の更新が成功した後で古いインデックスを置き換えます。既存のインデックスは引き続き検索できます。
+zotseek-indexing-strategyUpdateButton = インデックスを更新
+zotseek-indexing-strategyUpdateCloud = テキストは設定済みのクラウドプロバイダーに送信され、料金が発生する場合があります。
+zotseek-indexing-strategyUpdateResult = { $updated } 件を更新しました。{ $remaining } 件の古いインデックスを保持しています。
+zotseek-indexing-strategyUpdateUnavailable = 選択範囲に更新対象と確認できる項目がありません。古いインデックスは引き続き検索できます。
+zotseek-indexing-strategyUpdateBlocked = 設定の「インデックスを確認して更新」から古いインデックスを更新してください。
 zotseek-indexing-rebuildingTitle = ZotSeekインデックスを再構築中
 zotseek-indexing-clearingExisting = 既存のインデックスを消去中…
 zotseek-indexing-existingCleared = ✓ 現在のモデルのインデックスを消去しました
