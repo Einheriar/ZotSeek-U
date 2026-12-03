@@ -53,7 +53,7 @@ MCP/REST 还可以用稳定的 `library_key + collection_key` 限定范围。服
 
 结构化过滤的执行顺序固定为：**实时库/collection 范围 → 当前模式的有界候选与排序 → 实时 year/journal/author/tag 过滤 → `max_results` 截断**。过滤不改变相对顺序，也不扩张候选深度：文献级 Hybrid 看 S50∪K50，Semantic 看 S50，Keyword 看 K50，身份导航看完整身份匹配集；passages 在各自既有兼容候选上过滤。这样排在前面的不匹配条目被剔除后，候选池中更靠后的匹配条目仍可补足结果，但候选池之外的文献不会被补搜。`tag` 是 NFC 规范化后的完整标签、区分大小写匹配；`exact` 只改变 journal/author 的子串或全值匹配，不改变标签语义。
 
-MCP `search` 的布尔参数 `exclude_books` 仅覆盖当次检索的整书资格，省略时沿用设置。显式排除在语义扫描、BM25、Quick Search 和身份导航的候选截断前生效。`bookSection` 保留普通条目资格，整书的 Child Notes 随父条目排除。资料仍留在原索引中，BM25 沿用共享语料统计。
+MCP `search` 显式传入 `exclude_books: true` 时，整书、独立书章及其 Child Notes 在语义扫描、BM25、Quick Search 和身份导航的候选截断前排除。传 `false` 允许整书和书章参与。省略时，整书资格沿用设置，独立书章仍可参与。身份导航缓存区分这几种资格范围。BM25 沿用共享语料统计。
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐

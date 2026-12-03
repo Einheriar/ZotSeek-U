@@ -110,7 +110,7 @@ export interface HybridSearchOptions {
   collectionId?: number;      // Limit to collection
   includeSubcollections?: boolean; // Existing UI callers remain direct-only unless explicit
   libraryId?: number;         // Limit to library
-  excludeBooks?: boolean;     // Override the search preference for this request
+  excludeBooks?: boolean;     // Explicit true excludes both books and book sections
   candidateFilter?: (identity: { libraryKey: string; itemKey: string; itemId?: number }) => boolean;
   candidateFilterKey?: string; // Stable cache discriminator for the resolved candidate scope
 
@@ -230,8 +230,9 @@ function stablePassageKey(result: HybridSearchResult): string {
   return `${stableRankingKey(result)}|chunk:${result.chunkIndex ?? 0}`;
 }
 
-function shouldExcludeBooks(opts: HybridSearchOptions): boolean {
-  return opts.excludeBooks ?? Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true;
+function excludedBookTypes(opts: HybridSearchOptions): readonly string[] {
+  if (opts.excludeBooks === true) return ['book', 'bookSection'];
+  return (opts.excludeBooks ?? Zotero.Prefs.get('zotseek.excludeBooks', true) ?? true) ? ['book'] : [];
 }
 
 interface ItemBatchEntry {
@@ -287,7 +288,7 @@ interface QuickSearchMatch {
 }
 
 async function getQuickSearchMatches(
-  itemIds: number[], limit: number, excludeBooksBeforeLimit: boolean,
+  itemIds: number[], limit: number, excludedTypesBeforeLimit: readonly string[],
 ): Promise<QuickSearchMatch[]> {
   const matches: QuickSearchMatch[] = [];
   for (let offset = 0; offset < itemIds.length && matches.length < limit; offset += limit) {
@@ -311,7 +312,7 @@ async function getQuickSearchMatches(
         const isNoteMatch = parentId !== undefined;
         const item = isNoteMatch ? parents.get(parentId)?.item : matchedItem;
         if (!item || (isNoteMatch && !item.isRegularItem?.())) continue;
-        if (excludeBooksBeforeLimit && item.itemType === 'book') continue;
+        if (excludedTypesBeforeLimit.includes(item.itemType)) continue;
         matches.push({ item, matchedItem, isNoteMatch });
         if (matches.length === limit) break;
       } catch {
@@ -319,8 +320,8 @@ async function getQuickSearchMatches(
       }
     }
     // Zotero's item-type condition sees Notes, not their parent. Refill an
-    // explicit exclusion after resolving parents so book Notes use no slots.
-    if (!excludeBooksBeforeLimit) break;
+    // explicit exclusion after resolving parents so excluded Notes use no slots.
+    if (excludedTypesBeforeLimit.length === 0) break;
   }
   return matches;
 }
@@ -536,7 +537,7 @@ export class HybridSearchEngine {
     opts: ResolvedHybridSearchOptions,
   ): Promise<IdentityNavigationOutcome> {
     const totalStartedAt = Date.now();
-    const excludeBooks = shouldExcludeBooks(opts);
+    const excludedTypes = excludedBookTypes(opts);
     const buildMetrics = { searchMs: 0, metadataLoadMs: 0, filterMs: 0, itemIds: 0 };
     const cacheStartedAt = Date.now();
     const cached = await metadataIdentityCache.getOrBuild({
@@ -544,10 +545,11 @@ export class HybridSearchEngine {
       collectionId: opts.collectionId,
       includeSubcollections: opts.includeSubcollections,
       candidateFilterKey: opts.candidateFilterKey,
-      excludeBooks,
+      excludeBooks: excludedTypes.length > 0,
+      excludeBookSections: opts.excludeBooks === true,
     }, maxBytes => this.buildMetadataIdentitySnapshot(
       opts,
-      excludeBooks,
+      excludedTypes,
       maxBytes,
       buildMetrics,
     ));
@@ -598,7 +600,7 @@ export class HybridSearchEngine {
 
   private async buildMetadataIdentitySnapshot(
     opts: ResolvedHybridSearchOptions,
-    excludeBooks: boolean,
+    excludedTypes: readonly string[],
     maxBytes: number,
     metrics: { searchMs: number; metadataLoadMs: number; filterMs: number; itemIds: number },
   ): Promise<MetadataIdentitySnapshotCandidate[]> {
@@ -626,7 +628,7 @@ export class HybridSearchEngine {
     const filterStartedAt = Date.now();
     for (const item of (Array.isArray(resolvedItems) ? resolvedItems : [resolvedItems])) {
       if (!item?.isRegularItem?.()) continue;
-      if (excludeBooks && item.itemType === 'book') continue;
+      if (excludedTypes.includes(item.itemType)) continue;
       const stable = identityFromItem(item);
       // An incomplete stable identity would make a cached result lossy; abort
       // the whole publication and let the legacy query-specific path decide.
@@ -687,7 +689,7 @@ export class HybridSearchEngine {
       const itemIds = await search.search().catch(() => []);
       searchMs = Date.now() - searchStartedAt;
       itemIdCount = itemIds.length;
-      const excludeBooks = shouldExcludeBooks(opts);
+      const excludedTypes = excludedBookTypes(opts);
       const candidates: IdentityNavigationCandidate[] = [];
       // Identity and author-set semantics require the complete metadata match
       // set. Bulk resolution avoids an N-round-trip loop and lets the final
@@ -701,7 +703,7 @@ export class HybridSearchEngine {
       const candidateFilterStartedAt = Date.now();
       for (const item of (Array.isArray(resolvedItems) ? resolvedItems : [resolvedItems])) {
         if (!item?.isRegularItem?.()) continue;
-        if (excludeBooks && item.itemType === 'book') continue;
+        if (excludedTypes.includes(item.itemType)) continue;
         const date = String(item.getField('date') || '');
         const stable = identityFromItem(item);
         candidates.push({
@@ -1022,14 +1024,15 @@ export class HybridSearchEngine {
       (r): r is SearchResult & { itemId: number } => r.itemId !== undefined
     );
 
-    if (shouldExcludeBooks(opts)) {
+    const excludedTypes = excludedBookTypes(opts);
+    if (excludedTypes.length > 0) {
       const itemsById = await getItemsBatch(filteredResults.map(r => r.itemId));
       const kept: typeof filteredResults = [];
       for (const r of filteredResults) {
         const entry = itemsById.get(r.itemId);
         // Only a request without an explicit exclusion retains legacy fail-open behavior.
         if (entry?.failed && opts.excludeBooks !== true) kept.push(r);
-        else if (entry?.item && entry.item.itemType !== 'book') kept.push(r);
+        else if (entry?.item && !excludedTypes.includes(entry.item.itemType)) kept.push(r);
       }
       filteredResults = kept;
     }
@@ -1052,7 +1055,7 @@ export class HybridSearchEngine {
   /** Cache live eligibility once per identity for this query, not per chunk. */
   private candidateEligibility(opts: ResolvedHybridSearchOptions) {
     const answers = new Map<string, boolean>();
-    const excludeBooks = shouldExcludeBooks(opts);
+    const excludedTypes = excludedBookTypes(opts);
     return (identity: { libraryKey: string; itemKey: string; itemId?: number }): boolean => {
       const key = stableRankingKey(identity);
       if (answers.has(key)) return answers.get(key)!;
@@ -1067,7 +1070,7 @@ export class HybridSearchEngine {
         ? customEligible
         : !!Zotero.Collections.get(opts.collectionId)?.hasItem(item?.id);
       const eligible = missing ? opts.excludeBooks !== true && !opts.collectionId && !opts.candidateFilter :
-        !!item.isRegularItem?.() && !(excludeBooks && item.itemType === 'book') &&
+        !!item.isRegularItem?.() && !excludedTypes.includes(item.itemType) &&
         (opts.libraryId === undefined || item.libraryID === opts.libraryId) &&
         collectionEligible && customEligible;
       answers.set(key, eligible);
@@ -1145,9 +1148,9 @@ export class HybridSearchEngine {
       // included and mapped to their parent bibliographic item below.
       search.addCondition('itemType', 'isNot', 'attachment');
 
-      const excludeBooks = shouldExcludeBooks(opts);
-      if (excludeBooks) {
-        search.addCondition('itemType', 'isNot', 'book');
+      const excludedTypes = excludedBookTypes(opts);
+      for (const itemType of excludedTypes) {
+        search.addCondition('itemType', 'isNot', itemType);
       }
 
       const itemIds = await search.search().catch((error: any) => {
@@ -1164,10 +1167,12 @@ export class HybridSearchEngine {
       // Score each result based on match quality
       const scoredResults = new Map<string, KeywordSearchHit>();
 
-      const quickMatches = await getQuickSearchMatches(itemIds, opts.keywordTopK * 2, opts.excludeBooks === true);
+      const quickMatches = await getQuickSearchMatches(
+        itemIds, opts.keywordTopK * 2, opts.excludeBooks === true ? excludedTypes : [],
+      );
       for (const { item, matchedItem, isNoteMatch } of quickMatches) {
         try {
-          if (excludeBooks && item.itemType === 'book') continue;
+          if (excludedTypes.includes(item.itemType)) continue;
 
           if (eligibility && !eligibility({ ...identityFromItem(item)!, itemId: item.id })) continue;
 
@@ -1282,7 +1287,7 @@ export class HybridSearchEngine {
             continue;
           }
           if (!item?.isRegularItem?.()) continue;
-          if (excludeBooks && item.itemType === 'book') continue;
+          if (excludedTypes.includes(item.itemType)) continue;
 
           if (eligibility && !eligibility({
             libraryKey: match.libraryKey,

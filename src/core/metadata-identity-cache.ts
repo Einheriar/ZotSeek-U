@@ -13,6 +13,7 @@ export interface MetadataIdentityScope {
   includeSubcollections?: boolean;
   candidateFilterKey?: string;
   excludeBooks: boolean;
+  excludeBookSections?: boolean;
 }
 
 export interface MetadataIdentitySnapshotCandidate extends MetadataIdentityCandidate {
@@ -81,6 +82,7 @@ export function metadataIdentityScopeKey(scope: MetadataIdentityScope): string {
     `recursive:${scope.collectionId && scope.includeSubcollections ? '1' : '0'}`,
     `candidateFilter:${scope.candidateFilterKey ?? '*'}`,
     `excludeBooks:${scope.excludeBooks ? '1' : '0'}`,
+    `excludeBookSections:${scope.excludeBookSections ? '1' : '0'}`,
   ].join('|');
 }
 

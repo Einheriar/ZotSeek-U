@@ -104,7 +104,7 @@ const TOOL_DEFINITIONS = [
         exclude_books: {
           type: 'boolean',
           description:
-            'For this search only: true excludes whole-book items, false allows them, and omission follows ZotSeek settings. Book sections remain eligible. This does not build an index.',
+            'For this search only, true excludes books and standalone book sections, including matches from their child notes. False allows both types. Omit to follow ZotSeek settings for whole books and allow book sections. This does not build an index.',
         },
         filter: {
           type: 'object',

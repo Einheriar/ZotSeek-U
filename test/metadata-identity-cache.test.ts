@@ -57,6 +57,10 @@ describe('bounded metadata identity cache', () => {
       metadataIdentityScopeKey({ libraryId: 1, excludeBooks: true }),
       metadataIdentityScopeKey({ libraryId: 1, excludeBooks: false }),
     );
+    assert.notEqual(
+      metadataIdentityScopeKey({ libraryId: 1, excludeBooks: true }),
+      metadataIdentityScopeKey({ libraryId: 1, excludeBooks: true, excludeBookSections: true }),
+    );
 
     const cache = new MetadataIdentityCache();
     let builds = 0;

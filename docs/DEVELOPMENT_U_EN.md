@@ -245,7 +245,7 @@ Index identities **already indexed** that come to match `excludeTag` / `excludeB
 
 ## 10. MCP/REST Extensions [Shipped]
 
-MCP `search` accepts the optional boolean `exclude_books` to override whole-book eligibility for one search. Omission follows ZotSeek settings. Explicit exclusion applies before candidate limits, covers child Notes attached to books, and keeps separate book sections eligible. The parameter is exposed on the MCP entry point, using the existing index and BM25 corpus statistics.
+With `exclude_books: true`, MCP `search` excludes whole books, standalone book sections, and their child Note hits before candidate limits. Passing `false` allows both types. Omission follows the ZotSeek setting for whole books and keeps book sections eligible. The parameter is exposed on the MCP entry point, using the existing index and BM25 corpus statistics.
 
 MCP tool descriptions add general evidence-assessment reminders: retain the user's research objects, relationships and material constraints when judging results; verify passages supporting key claims before near-duplicate queries; distinguish direct source claims, studies reported by a review, and the agent's own inference; and do not guess missing or conflicting bibliographic details. These reminders add no parameters and do not implement an automatic research workflow inside the tools.
 
