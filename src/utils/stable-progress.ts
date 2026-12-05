@@ -4,6 +4,7 @@
  */
 
 import { ProgressWindowHelper } from 'zotero-plugin-toolkit';
+import { addIndexTruncationWarning, createIndexProgressHost, type IndexProgressHost } from './index-progress-notification';
 import { Logger } from './logger';
 
 // Set default icon for all progress windows
@@ -22,6 +23,7 @@ export interface StableProgressOptions {
   stopTooltip?: string;
   /** Treat a user-closing popup as cancellation while work is active. */
   cancelOnWindowClose?: boolean;
+  desktopNotification?: boolean;
 }
 
 // Cap on visible checkpoint lines. Every createLine makes Zotero's _move()
@@ -36,6 +38,7 @@ const MAX_CHECKPOINT_LINES = 4;
 export class StableProgressWindow {
   private progressWindow: any;
   private progressWin: any = null; // The actual window object
+  private readonly desktopHost?: IndexProgressHost;
   private logger: Logger;
   private cancelled = false;
   private cancelCallback?: () => void;
@@ -71,11 +74,13 @@ export class StableProgressWindow {
     this.stoppingLabel = options.stoppingLabel || '';
     this.stopTooltip = options.stopTooltip || '';
     this.cancelOnWindowClose = options.cancelOnWindowClose === true;
+    this.desktopHost = options.desktopNotification ? createIndexProgressHost() : undefined;
     this.startTime = Date.now();
     
     try {
       // Create the progress window with toolkit
       this.progressWindow = new ProgressWindowHelper(options.title, {
+        window: this.desktopHost?.window,
         closeOnClick: options.closeOnClick ?? false,
         closeTime: -1, // Don't auto-close
       });
@@ -186,6 +191,12 @@ export class StableProgressWindow {
       }
     } catch (error) {
       this.logger.error('Failed to add line:', error);
+    }
+  }
+
+  addTruncationWarning(count: number): void {
+    if (!this.cancelled && this.progressWindow && this.desktopHost) {
+      addIndexTruncationWarning(this.progressWindow.win, this.desktopHost, count, () => this.ensureSize());
     }
   }
 
@@ -532,7 +543,7 @@ export class StableProgressWindow {
       // _move() bottom-anchors after sizeToContent while resizeTo above keeps
       // the top edge fixed; correcting in one direction only lets the window
       // ratchet upward off-screen (issue #14), so always re-anchor
-      if (mainWindow) {
+      if (!this.desktopHost?.reposition() && mainWindow) {
         const mainBottom = mainWindow.screenY + mainWindow.outerHeight;
         let newY = mainBottom - targetHeight - 10; // 10px padding from bottom
         const availTop = win.screen?.availTop ?? 0;
@@ -638,10 +649,12 @@ export class StableProgressWindow {
 export function showQuickNotification(
   message: string,
   type: 'default' | 'success' | 'fail' = 'default',
-  duration = 5000
+  duration = 5000,
+  options: { desktop?: boolean } = {},
 ): void {
   try {
-    new ProgressWindowHelper('Semantic Search')
+    const host = options.desktop ? createIndexProgressHost() : undefined;
+    new ProgressWindowHelper('Semantic Search', { closeOnClick: true, window: host?.window })
       .createLine({
         text: message,
         type,

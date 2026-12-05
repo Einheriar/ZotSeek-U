@@ -285,7 +285,8 @@ On top of upstream's `search` / `find_similar` / `index_status` (full usage in [
 - An already-open VTable search window receives a new initial query and `excludeItemId` through its controller instead of a stale hard-coded input ID. Reusing the window for “Find Related” therefore refreshes the query and still excludes the source item.
 - The About section displays the runtime plugin version passed by bootstrap and links to this fork's repository, `https://github.com/Einheriar/ZotSeek-U`; the version is not hard-coded in XHTML or locale resources.
 - The chunk strategy prompt offers Update Index and Later.
-- Known non-blocking UI issue: multiple bottom-right notification windows can overlap; assessed and accepted as-is.
+- Manual index updates and startup auto-indexing have independent bottom-right progress notifications. The Gecko alert window can stay visible when Zotero is minimized or another app is in the foreground. On Windows, the notification's custom title bar is disabled before first display, leaving the thin system frame. Index progress and its short summary stack within the same screen work area. Other notification types can still overlap.
+- A yellow warning card appears at completion when saved indexes reached the chunk limit. The count covers only items whose index was saved with truncated content in that run. Indexed content remains searchable.
 
 ## 13. LLM Literature Briefs
 

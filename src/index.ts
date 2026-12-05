@@ -59,6 +59,7 @@ import { metadataIdentityCache } from './core/metadata-identity-cache';
 import { getString } from './utils/locale';
 // Use stable progress window from toolkit to avoid crashes
 import { StableProgressWindow, showQuickNotification } from './utils/stable-progress';
+import { addIndexTruncationWarning, createIndexProgressHost } from './utils/index-progress-notification';
 // UI components
 import { searchDialog } from './ui/search-dialog';
 import { searchDialogWithVTable } from './ui/search-dialog-with-vtable';
@@ -155,6 +156,7 @@ function createNoopIndexProgressWindow(): any {
     updateProgressWithETA: () => undefined,
     setHeadline: () => undefined,
     addLine: () => undefined,
+    addTruncationWarning: () => undefined,
     addCheckpointLine: () => undefined,
     complete: () => undefined,
     error: () => undefined,
@@ -2405,6 +2407,8 @@ class ZotSeekPlugin {
             removed: result.removed,
           }),
           result.failed > 0 ? 'fail' : 'success',
+          5000,
+          { desktop: true },
         );
       }
       return result;
@@ -2520,6 +2524,7 @@ class ZotSeekPlugin {
     // Create stable progress window using toolkit
     const progressWindow: any = executionOptions.headless ? createNoopIndexProgressWindow() : new StableProgressWindow({
       title: getString('indexing-title'),
+      desktopNotification: true,
       stopLabel: getString('indexing-pauseAction'),
       stoppingLabel: getString('indexing-pausingAction'),
       stopTooltip: getString('indexing-pauseTooltip'),
@@ -2856,11 +2861,7 @@ class ZotSeekPlugin {
       }
 
       if (totalItemsTruncated > 0) {
-        // Show a prominent warning so users notice partial indexing
-        progressWindow.addLine(
-          getString('indexing-completeTruncated', { count: totalItemsTruncated }),
-          'chrome://zotero/skin/cross.png'
-        );
+        progressWindow.addTruncationWarning(totalItemsTruncated);
         // Repeat to debug log so the warning survives the auto-close
         this.logger.warn(
           `Indexing summary: ${totalItemsTruncated} of ${totalItemsIndexed} items hit the Max Chunks per Paper limit. ` +
@@ -2933,7 +2934,8 @@ class ZotSeekPlugin {
     this.logger.info(`Auto-indexing ${items.length} items...`);
 
     // Show progress window immediately
-    const progressWin = new (Z.ProgressWindow as any)({ closeOnClick: true });
+    const desktopHost = createIndexProgressHost();
+    const progressWin = new (Z.ProgressWindow as any)({ closeOnClick: true, window: desktopHost.window });
     progressWin.changeHeadline(getString('indexing-progressTitle'));
 
     // Get truncated title for display (max 35 chars)
@@ -3174,11 +3176,7 @@ class ZotSeekPlugin {
       if (autoTruncatedCount > 0) {
         // Append a partial-content warning so the user sees it before the window auto-closes
         try {
-          const warnRow = new progressWin.ItemProgress(
-            'chrome://zotero/skin/cross.png',
-            getString('indexing-completeTruncated', { count: autoTruncatedCount })
-          );
-          warnRow.setProgress(100);
+          addIndexTruncationWarning(progressWin, desktopHost, autoTruncatedCount);
         } catch { /* ignore — progress row API can vary across Zotero versions */ }
         progressWin.startCloseTimer(8000);
       } else {
