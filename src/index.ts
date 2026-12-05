@@ -3212,7 +3212,10 @@ class ZotSeekPlugin {
     this.indexing = true;
     const Z = getZotero();
     const indexingModelId = getActiveModelId();
-    const progressWin: any = executionOptions.headless ? null : new (Z.ProgressWindow as any)({ closeOnClick: true });
+    const progressWin: any = executionOptions.headless ? null : new (Z.ProgressWindow as any)({
+      closeOnClick: true,
+      window: createIndexProgressHost().window,
+    });
     progressWin?.changeHeadline(getString('indexing-progressTitle'));
     const itemRow: any = executionOptions.headless
       ? { setText: () => undefined, setIcon: () => undefined }
