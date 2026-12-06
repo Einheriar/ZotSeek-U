@@ -106,7 +106,7 @@ selfTest.register('mcp-server', async () => {
     const names = json.result.tools.map((t: any) => t.name).sort();
     assertEq(
       JSON.stringify(names),
-      JSON.stringify(['find_similar', 'get_item', 'get_item_index_status', 'get_library_map', 'index_item', 'index_status', 'search']),
+      JSON.stringify(['find_similar', 'get_item', 'get_item_index_status', 'get_library_map', 'index_item', 'index_status', 'restore_ocr_backup', 'search']),
       'tool names',
     );
     assertTrue(
@@ -521,7 +521,7 @@ selfTest.register('mcp-server', async () => {
       });
       assertEq(resp.status, 200, 'HTTP status');
       const json = await resp.json();
-      assertEq(json.result.tools.length, 7, 'seven tools over HTTP');
+      assertEq(json.result.tools.length, 8, 'eight tools over HTTP');
     } finally {
       if (!wasRegistered) unregisterEndpoints();
     }

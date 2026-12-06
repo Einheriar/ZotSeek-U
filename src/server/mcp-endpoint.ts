@@ -19,6 +19,7 @@ import {
   runGetLibraryMapTool,
   runIndexItemTool,
   runGetItemIndexStatusTool,
+  runRestoreOcrBackupTool,
   isAllowedOrigin,
 } from './http-tools';
 
@@ -279,6 +280,30 @@ const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'restore_ocr_backup',
+    description:
+      'Preview or execute on-demand restore from sibling OCR Backup HTML (v1) attachments in Full mode. ' +
+      'Scans one item (with optional pdf_attachment_key), one collection, or one library. ' +
+      'Defaults to dry_run=true (read-only preview). Set dry_run=false to verify HTML SHA-256, source PDF ' +
+      'physical page count, and optional source PDF SHA-256, then write Zotero\'s full-text cache via official ' +
+      'internal Fulltext APIs and re-index via zotero-fulltext-cache. Cloud models reuse existing consent/verification ' +
+      'and refuse if unready. Never modifies source PDFs or schedules background retries; busy means retry later.',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        library_key: { type: 'string', default: 'user', description: "'user' or 'group:<groupID>'" },
+        item_key: { type: 'string', description: 'Optional 8-character parent item key (mutually exclusive with collection_key)' },
+        pdf_attachment_key: { type: 'string', description: 'Optional exact child PDF key; requires item_key' },
+        collection_key: { type: 'string', description: 'Optional 8-character collection key (mutually exclusive with item_key)' },
+        include_subcollections: { type: 'boolean', default: true, description: 'Include descendant collections; requires collection_key' },
+        dry_run: { type: 'boolean', default: true, description: 'Preview only when true (default); set false to write cache and index' },
+        force: { type: 'boolean', default: false, description: 'Re-index matching backups even if cache and index already match' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 type EndpointResponse = [number, string, string];
@@ -333,6 +358,8 @@ async function callTool(id: any, params: any): Promise<EndpointResponse> {
       payload = await runIndexItemTool(args);
     } else if (name === 'get_item_index_status') {
       payload = await runGetItemIndexStatusTool(args);
+    } else if (name === 'restore_ocr_backup') {
+      payload = await runRestoreOcrBackupTool(args);
     } else {
       return err(200, id, -32602, `Unknown tool: ${String(name)}`);
     }
@@ -341,7 +368,10 @@ async function callTool(id: any, params: any): Promise<EndpointResponse> {
     // so the agent can read the message and react.
     return ok(id, toolText({ error: e?.message || String(e) }, true));
   }
-  return ok(id, toolText(payload, name === 'index_item' && ['failed', 'busy'].includes(payload?.outcome)));
+  const isMutationError =
+    (name === 'index_item' || name === 'restore_ocr_backup') &&
+    ['failed', 'busy'].includes(payload?.outcome);
+  return ok(id, toolText(payload, isMutationError));
 }
 
 async function handleMcpMessage(msg: any, inBatch = false): Promise<EndpointResponse> {
@@ -400,8 +430,8 @@ async function handleMcpMessage(msg: any, inBatch = false): Promise<EndpointResp
         break;
       case 'tools/call':
         // A write requires a response so the caller can observe its final result.
-        if (notification && params?.name === 'index_item') {
-          return err(400, null, -32600, 'index_item requires a JSON-RPC request id');
+        if (notification && (params?.name === 'index_item' || params?.name === 'restore_ocr_backup')) {
+          return err(400, null, -32600, `${params.name} requires a JSON-RPC request id`);
         }
         response = await callTool(id, params);
         break;

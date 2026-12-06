@@ -60,6 +60,7 @@ Documentation alignment (2026-09-13; Plan 74 implementation): the behavior below
 | `index_status` | *(none)* | `{ready, modelLoaded, indexedPapers, totalChunks, modelId, activeModel, coverage, configurationError?, lastIndexed, storageUsedBytes}` |
 | `index_item` | `item_key` *(required)*; `library_key` (default `user`); `force` (default `false`); optional `pdf_attachment_key`; optional `pdf_text_source` (`pdfworker` \| `zotero-fulltext-cache`) | Synchronously index or update one parent item; returns the final outcome and latest attempt |
 | `get_item_index_status` | `item_key` *(required)*; `library_key` (default `user`) | Current-model coverage, freshness state, stored sources and latest API/PDF attempt diagnostics |
+| `restore_ocr_backup` | Optional `library_key` (default `user`), `item_key` (with optional `pdf_attachment_key`), `collection_key` (with optional `include_subcollections`, default `true`), `dry_run` (default `true`), `force` (default `false`) | Preview or execute on-demand restore from sibling v1 OCR Backup HTML attachments into `.zotero-ft-cache` and ZotSeek's active-model index |
 
 ### Search parameter behavior
 
@@ -93,6 +94,14 @@ This reads one Zotero parent item's current-model index status. The response sep
 Invalid identities and SQLite status-query errors are reported as errors rather than represented as an unindexed item. This tool is per-item; the existing `index_status` remains the global model and coverage summary.
 
 The REST equivalents accept the same stable item identity: `POST /zotseek/index-item` with a JSON object (`itemKey`, `libraryKey`, `force`, `pdfAttachmentKey`, `pdfTextSource`), and `GET /zotseek/item-index-status?itemKey=...&libraryKey=...`. Invalid request types return HTTP 400; indexing or status-storage failures return HTTP 500; an active indexing operation returns HTTP 409. MCP represents a failed or busy index tool call as an error result the agent can inspect.
+
+### `restore_ocr_backup`
+
+`restore_ocr_backup` scans one parent item (optionally filtered to one `pdf_attachment_key`), one collection (recursive by default via `include_subcollections`), or one library (`library_key`, default `user`) for sibling OCR Backup HTML (v1) attachments defined in [OCR_BACKUP_FORMAT.md](OCR_BACKUP_FORMAT.md). It requires `full` indexing mode and defaults to `dry_run: true` (read-only preview with zero locks or writes).
+
+When `dry_run: false`, it acquires the shared indexing lock (returning `outcome: "busy"` / HTTP 409 without queueing if another operation is active) and verifies that the active model is ready before any cache write occurs (Cloud models check configuration, disclosure consent, connection verification, and stored API key up front and refuse with `model_unavailable` if unready). For each candidate backup HTML, it strictly checks format version `1`, `zotseek-source-parent`, live sibling PDF presence, physical page count via `PDFWorker`, optional `zotseek-source-pdf-sha256`, and `zotseek-ft-sha256` before writing anything. If Zotero's `.zotero-ft-cache` and `fulltextItems` already match the backup SHA-256 and active-model index diagnostics already indexed that exact attachment and `textSha256` via `zotero-fulltext-cache`, the item is reported as `already_current` unless `force: true`. Otherwise it restores Zotero's full-text cache only when needed (strictly through Zotero's internal `Fulltext` APIs) and re-indexes via the single-item `zotero-fulltext-cache` path. Pre-write validation failures leave both the existing cache and existing ZotSeek index untouched; if cache restoration succeeds but subsequent indexing fails, the previous ZotSeek index is preserved while the newly restored cache is kept (not rolled back) and reported with `cacheAction: "restored"` and `indexAction: "none"`. Failed items do not block remaining items (`outcome: "partial"`).
+
+The REST equivalent is `POST /zotseek/restore-ocr-backup` with camelCase JSON fields (`libraryKey`, `itemKey`, `pdfAttachmentKey`, `collectionKey`, `includeSubcollections`, `dryRun`, `force`). Validation errors return HTTP 400, busy returns HTTP 409, and failed returns HTTP 500. In Zotero's live HTTP server, Zotero's native router rejects unsupported HTTP methods (HTTP 400) and blocks non-local browser Origins before the plugin handler runs; the plugin handler additionally keeps 405 and 403 defense-in-depth guards.
 
 `mode` mirrors the ZotSeek UI. Paper-level **hybrid** first attempts explicit
 metadata identity navigation. Content queries independently retrieve semantic
@@ -234,6 +243,7 @@ REST keeps its existing `minSimilarity` query parameter and preference-based def
 | `GET /zotseek/stats` | *(none)* |
 | `POST /zotseek/index-item` | JSON `{ itemKey, libraryKey?, force?, pdfAttachmentKey?, pdfTextSource?: 'pdfworker' \| 'zotero-fulltext-cache' }`; indexes one parent item synchronously and returns its final outcome |
 | `GET /zotseek/item-index-status` | `itemKey` *(required)*, `libraryKey` (default `user`); returns one item's current-model coverage, latest API call and latest Full-PDF diagnostic |
+| `POST /zotseek/restore-ocr-backup` | JSON `{ libraryKey?, itemKey?, pdfAttachmentKey?, collectionKey?, includeSubcollections?, dryRun?, force? }`; defaults to `dryRun: true`; previews or restores verified v1 OCR Backup HTML attachments into `.zotero-ft-cache` and indexes them |
 | `GET /zotseek/open` | `target` (`select` \| `pdf`) *(required)*, `key` *(required)*, `library` (`user` or `group:N`), `page` (pdf only) — selects the item or opens the PDF directly in Zotero and returns a confirmation page (`404` if the item isn't in this library) |
 
 Example:
@@ -273,8 +283,8 @@ curl 'http://localhost:23119/zotseek/search?q=neural+synchrony&libraryKey=user&c
 
 | Status | When |
 |--------|------|
-| `400` | Invalid input, or the search failed (e.g. missing `q` / `itemKey`, or an item not indexed), with `{"error": "..."}` |
-| `403` | Request presents a forged non-local `Origin` header |
+| `400` | Invalid input, unsupported HTTP method rejected by Zotero's router (e.g. `GET` on a `POST`-only endpoint), or search failed (e.g. missing `q` / `itemKey`, or an item not indexed) |
+| `403` | Request reaches a ZotSeek handler with a forged non-local `Origin` header (note: Zotero's native HTTP server may close non-local browser-Origin connections before the handler runs) |
 | `404` | AI Agent Access is disabled (the endpoints are not registered) |
 | `409` | Indexing is already in progress and this single-item request was not queued |
 | `500` | Index operation or status read failed, or unexpected failure on `GET /zotseek/stats`, with a bounded diagnostic |

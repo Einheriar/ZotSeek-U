@@ -47,6 +47,21 @@ import {
 import { autoIndexManager, IndexCallbackResult } from './core/auto-index-manager';
 import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
 import {
+  isModelOperationalForRestore,
+  OcrBackupRestoreRequest,
+  OcrBackupRestoreResult,
+  OcrBackupRestoreScope,
+  OcrBackupRestoreTargetItem,
+  runOcrBackupRestore,
+} from './core/ocr-backup-restore';
+import {
+  getCloudProvider,
+  hasCurrentCloudConsent,
+  isCloudConnectionVerified,
+  isCloudModelConfigured,
+} from './core/cloud-model-config';
+import { cloudCredentialStore } from './core/cloud-credential-store';
+import {
   assessIndexConfigFingerprint,
   assessModeOnlyIndexConfigTransition,
   indexFreshnessTracker,
@@ -127,6 +142,7 @@ import './dev/suites/task-47-z10-db-hooks';
 import './dev/suites/task-57-brief';
 import './dev/suites/plan76-item-indexing';
 import './dev/suites/plan77-cache-indexing';
+import './dev/suites/plan80-ocr-backup-restore';
 import { collectCollectionItems } from './utils/collection-items';
 import {
   BulkIndexScope,
@@ -3721,7 +3737,10 @@ class ZotSeekPlugin {
   }
 
   /** Run one stable-identity indexing operation without creating Zotero UI. */
-  public async indexItem(request: ItemIndexRequest): Promise<ItemIndexResult> {
+  public async indexItem(
+    request: ItemIndexRequest,
+    externalOperationToken?: symbol,
+  ): Promise<ItemIndexResult> {
     const { item, identity } = this.resolveItemIndexIdentity(request);
     if (request.force !== undefined && typeof request.force !== 'boolean') {
       throw new Error('force must be a boolean.');
@@ -3745,7 +3764,10 @@ class ZotSeekPlugin {
     const indexingMode = getIndexingMode(getZotero());
     const force = request.force === true || !!pdfAttachmentKey;
     const attemptedAt = new Date().toISOString();
-    const operationToken = this.tryBeginIndexOperation(false);
+    const ownsOperationToken = externalOperationToken === undefined;
+    const operationToken = ownsOperationToken
+      ? this.tryBeginIndexOperation(false)
+      : externalOperationToken;
     const makeAttempt = (
       outcome: ItemIndexAttempt['outcome'],
       reason?: ItemIndexReason,
@@ -3882,7 +3904,9 @@ class ZotSeekPlugin {
         : this.itemIndexFailureReason(failureStage);
       return await persistAttempt(makeAttempt('failed', reason, null, pdfDiagnostic));
     } finally {
-      this.endIndexOperation(operationToken);
+      if (ownsOperationToken) {
+        this.endIndexOperation(operationToken);
+      }
     }
   }
 
@@ -3997,6 +4021,155 @@ class ZotSeekPlugin {
     };
   }
 
+  /** On-demand restore from v1 OCR Backup HTML attachments without creating UI. */
+  public async restoreOcrBackup(
+    request: OcrBackupRestoreRequest,
+  ): Promise<OcrBackupRestoreResult> {
+    await this.ensureStoreReady();
+    const Z = getZotero();
+    if (!Z) throw new Error('Zotero is unavailable.');
+
+    const resolveLibraryIdForKey = (libraryKey: string): number => {
+      if (libraryKey === 'user') return Z.Libraries.userLibraryID;
+      const groupId = Number(libraryKey.slice('group:'.length));
+      const libraryId = Z.Groups?.getLibraryIDFromGroupID?.(groupId);
+      if (libraryId === false || !Number.isSafeInteger(Number(libraryId))) {
+        throw new Error(`Unknown group library for "${libraryKey}".`);
+      }
+      return Number(libraryId);
+    };
+
+    const resolveScopeItems = async (
+      scope: OcrBackupRestoreScope,
+    ): Promise<OcrBackupRestoreTargetItem[]> => {
+      const exclusion = readIndexExclusionPolicy(Z);
+      const toTarget = (item: any, libraryKey: string): OcrBackupRestoreTargetItem | null => {
+        if (!item?.isRegularItem?.() || item.deleted === true || item.isDeleted?.() === true || item.inTrash === true) {
+          return null;
+        }
+        const identity = identityFromItem(item);
+        if (!identity || identity.libraryKey !== libraryKey) return null;
+        return {
+          id: item.id,
+          libraryKey: identity.libraryKey,
+          itemKey: identity.itemKey,
+          title: String(item.getField?.('title') || ''),
+          excluded: isItemExcludedFromIndex(item, exclusion),
+        };
+      };
+
+      if (scope.type === 'item') {
+        const { item, identity } = this.resolveItemIndexIdentity({
+          libraryKey: scope.libraryKey,
+          itemKey: scope.itemKey!,
+        });
+        return [{
+          id: item.id,
+          libraryKey: identity.libraryKey,
+          itemKey: identity.itemKey,
+          title: String(item.getField?.('title') || ''),
+          excluded: isItemExcludedFromIndex(item, exclusion),
+        }];
+      }
+
+      const libraryId = resolveLibraryIdForKey(scope.libraryKey);
+      let rawItems: any[] = [];
+      if (scope.type === 'collection') {
+        const collection = Z.Collections?.getByLibraryAndKey?.(libraryId, scope.collectionKey);
+        if (!collection || Number(collection.libraryID) !== libraryId) {
+          throw new Error(`Collection ${scope.collectionKey} was not found in library ${scope.libraryKey}.`);
+        }
+        if (scope.includeSubcollections !== false) {
+          rawItems = await this.zoteroAPI.getCollectionItems(collection.id, libraryId);
+        } else {
+          rawItems = typeof collection.getChildItems === 'function'
+            ? collection.getChildItems()
+            : await this.zoteroAPI.getCollectionItems(collection.id, libraryId);
+        }
+      } else {
+        rawItems = await this.zoteroAPI.getLibraryItems(libraryId);
+      }
+
+      const seen = new Set<number>();
+      const targets: OcrBackupRestoreTargetItem[] = [];
+      for (const item of rawItems || []) {
+        if (!item || seen.has(item.id)) continue;
+        seen.add(item.id);
+        const target = toTarget(item, scope.libraryKey);
+        if (target) targets.push(target);
+      }
+      return targets;
+    };
+
+    const result = await runOcrBackupRestore(request, {
+      getModelId: () => getActiveModelId(),
+      getIndexingMode: () => getIndexingMode(Z),
+      isModelOperational: async () => {
+        const activeModel = getActiveModel();
+        return isModelOperationalForRestore({
+          baseOperational: this.ensureOperationalModel(false),
+          selectionId: getActiveModelSelectionId(),
+          runtime: activeModel.runtime,
+          cloudProvider: activeModel.cloudProvider ?? getCloudProvider(),
+          isCloudConfigured: () => isCloudModelConfigured(),
+          hasCloudConsent: provider => hasCurrentCloudConsent(provider),
+          isCloudVerified: provider => isCloudConnectionVerified(provider),
+          hasCloudApiKey: async provider => Boolean(await cloudCredentialStore.get(provider)),
+        });
+      },
+      tryAcquireLock: () => this.tryBeginIndexOperation(false),
+      releaseLock: token => this.endIndexOperation(token),
+      resolveScopeItems,
+      getOcrBackupCandidates: (parentItemId, targetPdfKey) =>
+        this.zoteroAPI.getOcrBackupHtmlCandidates(parentItemId, targetPdfKey),
+      getChildPdfAttachment: async (parentItemId, pdfAttachmentKey) => {
+        const parent = this.zoteroAPI.getItem(parentItemId);
+        if (!parent) return null;
+        const attachmentId = Z.Items.getIDFromLibraryAndKey(parent.libraryID, pdfAttachmentKey);
+        const attachment = attachmentId ? Z.Items.get(attachmentId) : null;
+        if (!attachment || attachment.deleted === true || attachment.isDeleted?.() === true || attachment.inTrash === true) {
+          return null;
+        }
+        if (attachment.parentID !== parent.id || !attachment.isPDFAttachment?.()) {
+          return null;
+        }
+        return attachment;
+      },
+      getPdfPhysicalPageCount: attachmentId => this.zoteroAPI.getPdfPhysicalPageCount(attachmentId),
+      readAttachmentFileSha256: attachment => this.zoteroAPI.readAttachmentFileSha256(attachment),
+      readFulltextCacheState: attachment => this.zoteroAPI.readItemFulltextCacheState(attachment),
+      writeFulltextCache: (attachment, rawContent, totalPages, expectedSha256) =>
+        this.zoteroAPI.writeFulltextCacheFromOcrBackup(attachment, rawContent, totalPages, expectedSha256),
+      getCurrentIndexState: async (libraryKey, itemKey, modelId) => {
+        if (!this.vectorStore) {
+          return { indexed: false, sources: [], lastPdfAttempt: null };
+        }
+        const [sourceInfo, attempts] = await Promise.all([
+          this.vectorStore.getItemIndexSources(libraryKey, itemKey, modelId),
+          readItemIndexAttempt(this.vectorStore, libraryKey, itemKey, modelId),
+        ]);
+        const indexed = await this.vectorStore.isIndexedByIdentity(libraryKey, itemKey);
+        return {
+          indexed,
+          sources: sourceInfo.sources,
+          ...(sourceInfo.pdfAttachmentKey ? { pdfAttachmentKey: sourceInfo.pdfAttachmentKey } : {}),
+          lastPdfAttempt: attempts.lastPdfAttempt,
+        };
+      },
+      indexItemFromCache: (req, token) => this.indexItem(req, token),
+    });
+
+    if (!result.dryRun && (result.counts.restoredAndIndexed > 0 || result.counts.indexOnly > 0)) {
+      itemTreeIndexColumn.invalidate();
+      try {
+        await this.vectorStore?.prepareLexicalIndex();
+      } catch (error: any) {
+        this.logger.warn(`Lexical index refresh after OCR backup restore failed: ${error?.message || error}`);
+      }
+    }
+    return result;
+  }
+
   // Public API for other plugins/scripts
   public api = {
     search: (query: string, options?: any) => {
@@ -4010,6 +4183,7 @@ class ZotSeekPlugin {
       return searchEngine.findSimilar(itemId, options);
     },
     indexItem: (request: ItemIndexRequest) => this.indexItem(request),
+    restoreOcrBackup: (request: OcrBackupRestoreRequest) => this.restoreOcrBackup(request),
     getItemIndexStatus: (request: Pick<ItemIndexRequest, 'libraryKey' | 'itemKey'>) =>
       this.getItemIndexStatus(request),
     indexItems: (items: any[]) => this.indexItems(items),

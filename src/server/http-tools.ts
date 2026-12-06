@@ -1393,3 +1393,89 @@ export async function runGetItemIndexStatusTool(args: any): Promise<any> {
   if (typeof api?.getItemIndexStatus !== 'function') throw new Error('Item index status API is unavailable.');
   return api.getItemIndexStatus(request);
 }
+
+const RESTORE_OCR_BACKUP_ALLOWED_ARGS = [
+  'library_key',
+  'item_key',
+  'pdf_attachment_key',
+  'collection_key',
+  'include_subcollections',
+  'dry_run',
+  'force',
+];
+
+function restoreOcrBackupArguments(args: any): {
+  libraryKey: string;
+  itemKey?: string;
+  pdfAttachmentKey?: string;
+  collectionKey?: string;
+  includeSubcollections?: boolean;
+  dryRun: boolean;
+  force: boolean;
+} {
+  const operation = 'restore_ocr_backup';
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    throw new ItemIndexArgumentsError(`${operation}: arguments must be an object`);
+  }
+  if (Object.keys(args).some(key => !RESTORE_OCR_BACKUP_ALLOWED_ARGS.includes(key))) {
+    throw new ItemIndexArgumentsError(`${operation}: unknown argument`);
+  }
+  try {
+    const rawLibraryKey = args.library_key === undefined ? 'user' : args.library_key;
+    if (typeof rawLibraryKey !== 'string' || !/^(user|group:[1-9]\d*)$/.test(rawLibraryKey.trim())) {
+      throw new Error('library_key must be user or group:<positive integer>');
+    }
+    const libraryKey = rawLibraryKey.trim();
+    resolveLibraryId(libraryKey, operation);
+
+    const itemKey = args.item_key === undefined ? undefined : itemKeyArg(args.item_key, operation);
+    const collectionKey = args.collection_key === undefined
+      ? undefined
+      : normalizeCollectionKey(args.collection_key, operation);
+    const pdfAttachmentKey = args.pdf_attachment_key === undefined
+      ? undefined
+      : itemKeyArg(args.pdf_attachment_key, operation, 'pdf_attachment_key');
+
+    if (itemKey && collectionKey) {
+      throw new Error('specify either item_key or collection_key, not both');
+    }
+    if (pdfAttachmentKey && !itemKey) {
+      throw new Error('pdf_attachment_key requires item_key');
+    }
+    if (args.include_subcollections !== undefined) {
+      if (typeof args.include_subcollections !== 'boolean') {
+        throw new Error('include_subcollections must be a boolean');
+      }
+      if (!collectionKey) {
+        throw new Error('include_subcollections requires collection_key');
+      }
+    }
+    if (args.dry_run !== undefined && typeof args.dry_run !== 'boolean') {
+      throw new Error('dry_run must be a boolean');
+    }
+    if (args.force !== undefined && typeof args.force !== 'boolean') {
+      throw new Error('force must be a boolean');
+    }
+
+    return {
+      libraryKey,
+      ...(itemKey ? { itemKey } : {}),
+      ...(pdfAttachmentKey ? { pdfAttachmentKey } : {}),
+      ...(collectionKey ? { collectionKey } : {}),
+      ...(args.include_subcollections !== undefined ? { includeSubcollections: args.include_subcollections } : {}),
+      dryRun: args.dry_run !== false,
+      force: args.force === true,
+    };
+  } catch (error: any) {
+    throw new ItemIndexArgumentsError(`${operation}: ${error?.message || 'invalid arguments'}`);
+  }
+}
+
+export async function runRestoreOcrBackupTool(args: any): Promise<any> {
+  const request = restoreOcrBackupArguments(args);
+  const api = Zotero.ZotSeek?.api;
+  if (typeof api?.restoreOcrBackup !== 'function') {
+    throw new Error('OCR backup restore API is unavailable.');
+  }
+  return api.restoreOcrBackup(request);
+}

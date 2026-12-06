@@ -11,6 +11,7 @@ import {
   runGetLibraryMapTool,
   runIndexItemTool,
   runGetItemIndexStatusTool,
+  runRestoreOcrBackupTool,
   ItemIndexArgumentsError,
   isAllowedOrigin,
 } from './http-tools';
@@ -23,6 +24,7 @@ export const REST_PATHS = {
   libraryMap: '/zotseek/library-map',
   indexItem: '/zotseek/index-item',
   itemIndexStatus: '/zotseek/item-index-status',
+  restoreOcrBackup: '/zotseek/restore-ocr-backup',
 };
 
 type EndpointResponse = [number, string, string];
@@ -199,6 +201,46 @@ export async function handleItemIndexStatusRequest(requestData: any): Promise<En
   }
 }
 
+export async function handleRestoreOcrBackupRequest(requestData: any): Promise<EndpointResponse> {
+  const denied = originGuard(requestData);
+  if (denied) return denied;
+  if (String(requestData?.method || 'POST').toUpperCase() !== 'POST') {
+    return json(405, { error: 'OCR backup restore requires POST.' });
+  }
+  const data = requestData?.data;
+  const allowed = [
+    'libraryKey',
+    'itemKey',
+    'pdfAttachmentKey',
+    'collectionKey',
+    'includeSubcollections',
+    'dryRun',
+    'force',
+  ];
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      Object.keys(data).some(key => !allowed.includes(key))) {
+    return json(400, {
+      error: 'Expected a JSON object with optional libraryKey, itemKey, pdfAttachmentKey, collectionKey, includeSubcollections, dryRun, force.',
+    });
+  }
+  try {
+    const result = await runRestoreOcrBackupTool({
+      ...(data.libraryKey !== undefined ? { library_key: data.libraryKey } : {}),
+      ...(data.itemKey !== undefined ? { item_key: data.itemKey } : {}),
+      ...(data.pdfAttachmentKey !== undefined ? { pdf_attachment_key: data.pdfAttachmentKey } : {}),
+      ...(data.collectionKey !== undefined ? { collection_key: data.collectionKey } : {}),
+      ...(data.includeSubcollections !== undefined ? { include_subcollections: data.includeSubcollections } : {}),
+      ...(data.dryRun !== undefined ? { dry_run: data.dryRun } : {}),
+      ...(data.force !== undefined ? { force: data.force } : {}),
+    });
+    return json(result.outcome === 'busy' ? 409 : result.outcome === 'failed' ? 500 : 200, result);
+  } catch (error: any) {
+    return json(error instanceof ItemIndexArgumentsError ? 400 : 500, {
+      error: error?.message || 'OCR backup restore failed.',
+    });
+  }
+}
+
 export function ZotSeekSearchEndpoint(this: any) {}
 ZotSeekSearchEndpoint.prototype = {
   supportedMethods: ['GET'],
@@ -253,4 +295,12 @@ ZotSeekItemIndexStatusEndpoint.prototype = {
   supportedDataTypes: ['application/json'],
   permitBookmarklet: false,
   init: handleItemIndexStatusRequest,
+};
+
+export function ZotSeekRestoreOcrBackupEndpoint(this: any) {}
+ZotSeekRestoreOcrBackupEndpoint.prototype = {
+  supportedMethods: ['POST'],
+  supportedDataTypes: ['application/json'],
+  permitBookmarklet: false,
+  init: handleRestoreOcrBackupRequest,
 };

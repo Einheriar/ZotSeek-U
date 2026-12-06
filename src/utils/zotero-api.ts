@@ -12,7 +12,16 @@ import {
   selectMainPdfAttachment,
 } from './pdf-attachment-selector';
 
+import {
+  OcrBackupParseResult,
+  hasOcrBackupHeadMarker,
+  isHtmlAttachmentContentType,
+  parseAndVerifyOcrBackupHtml,
+  sha256Hex,
+} from './ocr-backup-html';
+
 declare const Zotero: any;
+declare const IOUtils: any;
 
 export interface ZoteroItem {
   id: number;
@@ -72,6 +81,21 @@ export type RequestedPdfLookupErrorCode =
   | 'cache_empty';
 
 export type PdfIndexTextSource = 'pdfworker' | 'zotero-fulltext-cache';
+
+export interface OcrBackupAttachmentCandidate {
+  htmlAttachmentId: number;
+  htmlAttachmentKey: string;
+  title: string;
+  parse: OcrBackupParseResult;
+}
+
+export interface FulltextCacheState {
+  exists: boolean;
+  indexedPages: number;
+  totalPages: number;
+  content: string | null;
+  sha256: string | null;
+}
 
 export interface RequestedPdfText {
   selectedText: PdfAttachmentText | null;
@@ -491,6 +515,7 @@ export class ZoteroAPI {
         errorCode: 'cache_empty',
       };
     }
+    const textSha256 = typeof cachedText === 'string' ? await sha256Hex(cachedText) : undefined;
     return {
       selectedText: {
         attachmentId: attachment.id,
@@ -500,6 +525,7 @@ export class ZoteroAPI {
         pages,
         status: 'ok',
         textSource: 'zotero-fulltext-cache',
+        ...(textSha256 ? { textSha256 } : {}),
       },
     };
   }
@@ -1187,6 +1213,237 @@ export class ZoteroAPI {
   /**
    * Get user library ID
    */
+  /**
+   * Scan live child text/html attachments of a parent item for OCR Backup HTML
+   * documents (v1). Unrelated web snapshots without the format meta marker are
+   * ignored so they never produce false errors.
+   */
+  async getOcrBackupHtmlCandidates(
+    parentItemId: number,
+    targetPdfKey?: string,
+  ): Promise<OcrBackupAttachmentCandidate[]> {
+    const parent = this.getItem(parentItemId);
+    if (!parent || typeof parent.getAttachments !== 'function') return [];
+    const normalizedTarget = targetPdfKey ? targetPdfKey.trim().toUpperCase() : undefined;
+    const candidates: OcrBackupAttachmentCandidate[] = [];
+
+    for (const attachmentId of parent.getAttachments()) {
+      const attachment = Zotero.Items.get(attachmentId);
+      if (!attachment || attachment.deleted === true || attachment.isDeleted?.() === true || attachment.inTrash === true) {
+        continue;
+      }
+      if (!isHtmlAttachmentContentType(attachment.attachmentContentType)) continue;
+
+      const html = await this.readAttachmentUtf8(attachment);
+      if (html === null) continue;
+      if (!hasOcrBackupHeadMarker(html.slice(0, 16384))) continue;
+
+      const parse = await parseAndVerifyOcrBackupHtml(html);
+      // Plain webpage snapshots that merely mention the meta key string in body
+      // prose do not declare the <meta> tag and must not be counted as backups.
+      if (!parse.ok && parse.code === 'not_ocr_backup') continue;
+      const title = String(attachment.getField?.('title') || '');
+      if (normalizedTarget) {
+        const metaPdfKey = parse.ok
+          ? parse.meta.sourcePdfKey
+          : parse.meta?.sourcePdfKey?.toUpperCase();
+        const matchesMeta = metaPdfKey === normalizedTarget;
+        const matchesTitleFallback = !metaPdfKey && title.toUpperCase().includes(`[${normalizedTarget}]`);
+        if (!matchesMeta && !matchesTitleFallback) continue;
+      }
+
+      candidates.push({
+        htmlAttachmentId: attachment.id,
+        htmlAttachmentKey: String(attachment.key || '').toUpperCase(),
+        title,
+        parse,
+      });
+    }
+
+    return candidates;
+  }
+
+  async readAttachmentUtf8(attachment: ZoteroAttachment): Promise<string | null> {
+    try {
+      const filePath = await attachment.getFilePath?.();
+      if (!filePath || typeof filePath !== 'string') return null;
+      if (typeof IOUtils !== 'undefined' && typeof IOUtils?.readUTF8 === 'function') {
+        return await IOUtils.readUTF8(filePath);
+      }
+      if (typeof Zotero.File?.getContentsAsync === 'function') {
+        const text = await Zotero.File.getContentsAsync(filePath, 'utf-8');
+        return typeof text === 'string' ? text : null;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async readAttachmentFileSha256(attachment: ZoteroAttachment): Promise<string | null> {
+    try {
+      const filePath = await attachment.getFilePath?.();
+      if (!filePath || typeof filePath !== 'string') return null;
+      if (typeof IOUtils !== 'undefined' && typeof IOUtils?.read === 'function') {
+        const bytes = await IOUtils.read(filePath);
+        if (bytes instanceof Uint8Array) return await sha256Hex(bytes);
+      }
+      if (typeof Zotero.File?.getBinaryContentsAsync === 'function') {
+        const raw = await Zotero.File.getBinaryContentsAsync(filePath);
+        if (raw instanceof Uint8Array) return await sha256Hex(raw);
+        if (typeof raw === 'string') {
+          const bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i) & 0xff;
+          return await sha256Hex(bytes);
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Authoritative physical page count via PDFWorker. */
+  async getPdfPhysicalPageCount(attachmentId: number): Promise<number | null> {
+    try {
+      const probe = await Zotero.PDFWorker?.getFullText?.(attachmentId, [0], false, null);
+      const total = Number(probe?.totalPages ?? 0);
+      if (!Number.isSafeInteger(total) || total <= 0) return null;
+      if (typeof probe?.text !== 'string' ||
+          (probe.extractedPages !== undefined && probe.extractedPages !== 1)) {
+        return null;
+      }
+      return total;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Read Zotero's current full-text cache file and fulltextItems page counts. */
+  async readItemFulltextCacheState(attachment: ZoteroAttachment): Promise<FulltextCacheState> {
+    try {
+      const info = await Zotero.Fulltext?.getPages?.(attachment.id);
+      const indexedPages = Number(info?.indexedPages ?? 0);
+      const totalPages = Number(info?.total ?? info?.totalPages ?? 0);
+      const cacheFile = Zotero.Fulltext?.getItemCacheFile?.(attachment);
+      if (!cacheFile?.exists?.() || typeof Zotero.File?.getContentsAsync !== 'function') {
+        return {
+          exists: false,
+          indexedPages: Number.isSafeInteger(indexedPages) ? indexedPages : 0,
+          totalPages: Number.isSafeInteger(totalPages) ? totalPages : 0,
+          content: null,
+          sha256: null,
+        };
+      }
+      const content = await Zotero.File.getContentsAsync(cacheFile.path, 'utf-8');
+      if (typeof content !== 'string') {
+        return { exists: false, indexedPages: 0, totalPages: 0, content: null, sha256: null };
+      }
+      const sha256 = await sha256Hex(content);
+      return {
+        exists: true,
+        indexedPages: Number.isSafeInteger(indexedPages) ? indexedPages : 0,
+        totalPages: Number.isSafeInteger(totalPages) ? totalPages : 0,
+        content,
+        sha256,
+      };
+    } catch {
+      return { exists: false, indexedPages: 0, totalPages: 0, content: null, sha256: null };
+    }
+  }
+
+  /**
+   * Restore Zotero's .zotero-ft-cache and fulltextItems accounting strictly via
+   * Zotero's internal Fulltext APIs (never direct SQLite writes), then verify.
+   *
+   * Installed Zotero signature (fulltext.js):
+   * - Zotero.Fulltext.setItemContent(libraryID, key, data, version)
+   * - Zotero.Fulltext.indexSyncedContent(itemID)
+   */
+  async writeFulltextCacheFromOcrBackup(
+    attachment: ZoteroAttachment,
+    rawContent: string,
+    totalPages: number,
+    expectedSha256: string,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (typeof Zotero.Fulltext?.setItemContent !== 'function' ||
+        typeof Zotero.Fulltext?.indexSyncedContent !== 'function') {
+      return {
+        ok: false,
+        reason: 'Zotero.Fulltext cache writer APIs are unavailable in this runtime.',
+      };
+    }
+    const libraryID = attachment.libraryID ?? Zotero.Items?.get?.(attachment.id)?.libraryID;
+    const itemKey = String(attachment.key || '').trim();
+    if (!Number.isSafeInteger(Number(libraryID)) || !itemKey) {
+      return {
+        ok: false,
+        reason: 'Source PDF attachment is missing a valid libraryID or key for Zotero.Fulltext.setItemContent.',
+      };
+    }
+    try {
+      const writeOnce = async (): Promise<FulltextCacheState> => {
+        let currentVersion = 0;
+        try {
+          const existingVersion = await Zotero.Fulltext.getItemVersion?.(attachment.id);
+          if (existingVersion !== false && Number.isSafeInteger(Number(existingVersion)) && Number(existingVersion) >= 0) {
+            currentVersion = Number(existingVersion);
+          }
+        } catch {
+          currentVersion = 0;
+        }
+        const nextVersion = Math.max(1, currentVersion + 1);
+        await Zotero.Fulltext.setItemContent(
+          Number(libraryID),
+          itemKey,
+          {
+            content: rawContent,
+            indexedChars: rawContent.length,
+            totalChars: rawContent.length,
+            indexedPages: totalPages,
+            totalPages,
+          },
+          nextVersion,
+        );
+        await Zotero.Fulltext.indexSyncedContent(attachment.id);
+        return await this.readItemFulltextCacheState(attachment);
+      };
+
+      const isVerified = (state: FulltextCacheState): boolean =>
+        state.exists &&
+        state.indexedPages === totalPages &&
+        state.totalPages === totalPages &&
+        state.sha256 === expectedSha256;
+
+      let verified = await writeOnce();
+      if (!isVerified(verified) &&
+          typeof Zotero.Fulltext?.clearItemWords === 'function' &&
+          typeof Zotero.DB?.executeTransaction === 'function') {
+        // When an existing cache file already matches rawContent byte-for-byte
+        // but fulltextItems page accounting drifted, setItemContent takes its
+        // fast version-only branch; clearItemWords resets the row and cache
+        // inside a Zotero transaction before retrying.
+        await Zotero.DB.executeTransaction(async () => {
+          await Zotero.Fulltext.clearItemWords(attachment.id);
+        });
+        verified = await writeOnce();
+      }
+
+      if (!isVerified(verified)) {
+        return {
+          ok: false,
+          reason: 'Full-text cache verification failed after writing OCR backup content.',
+        };
+      }
+      return { ok: true };
+    } catch (error: any) {
+      return {
+        ok: false,
+        reason: `Failed to write Zotero full-text cache: ${error?.message || String(error)}`,
+      };
+    }
+  }
+
   getUserLibraryID(): number {
     return Zotero.Libraries.userLibraryID;
   }

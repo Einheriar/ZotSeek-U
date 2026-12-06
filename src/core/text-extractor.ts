@@ -80,6 +80,8 @@ export interface PdfExtractionDiagnostic {
   status: 'selected' | 'abstained' | 'partial' | 'empty' | 'failed';
   attachmentKey?: string;
   textSource?: PdfIndexTextSource;
+  /** UTF-8 SHA-256 of the cache content when extracted from zotero-fulltext-cache. */
+  textSha256?: string;
   reason: string | null;
   pagesIndexed: number;
   pagesTotal: number | null;
@@ -352,6 +354,7 @@ export class TextExtractor {
             status: pdfText.status === 'degraded' ? 'partial' : 'selected',
             attachmentKey: pdfText.attachmentKey,
             textSource: pdfText.textSource ?? context.pdfTextSource ?? 'pdfworker',
+            ...(pdfText.textSha256 ? { textSha256: pdfText.textSha256 } : {}),
             reason: pdfText.status === 'degraded' ? 'pdf_partial' : null,
             pagesIndexed: 0,
             pagesTotal: pdfText.pagesTotal,
@@ -466,6 +469,7 @@ export class TextExtractor {
             status: 'partial',
             attachmentKey: pdfText.attachmentKey,
             textSource: pdfText.textSource ?? context?.pdfTextSource ?? 'pdfworker',
+            ...(pdfText.textSha256 ? { textSha256: pdfText.textSha256 } : {}),
             reason,
             pagesIndexed: 0,
             pagesTotal: pdfText.pagesTotal,

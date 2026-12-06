@@ -2,7 +2,7 @@
 
 This specification defines a durable, lossless, per-PDF **OCR Backup HTML** attachment format for external OCR workflows collaborating with ZotSeek-U (`pdf_text_source: "zotero-fulltext-cache"`).
 
-> **Scope (Stage 1):** This is an external collaboration contract. ZotSeek-U does not modify source PDFs, does not bundle an OCR engine, and does not automatically read or restore OCR Backup HTML attachments during routine indexing or rebuilds. External tools produce and restore these attachments via the Zotero local API, then call ZotSeek's existing `index_item` / `POST /zotseek/index-item` endpoint.
+> **Scope:** ZotSeek-U does not modify source PDFs, does not bundle an OCR engine, and does not read OCR Backup HTML attachments during routine batch indexing, auto-sync, or full rebuilds. External tools produce and update these attachments via the Zotero local API. On-demand restore is supported both by external scripts and directly inside ZotSeek-U via `restore_ocr_backup` (MCP), `POST /zotseek/restore-ocr-backup` (REST), and `Zotero.ZotSeek.api.restoreOcrBackup()` (JavaScript API), all defaulting to `dry_run: true`.
 
 ---
 
@@ -176,9 +176,15 @@ When Zotero is running locally (`http://127.0.0.1:23119`), external tools should
      ```
    - See [MCP.md](MCP.md#index_item) for full response fields, error codes, and `get_item_index_status` diagnostics.
 
-### 5.3 On-Demand Restore Workflow (Recommended CLI Contract)
+### 5.3 On-Demand Restore Workflow (Built-In API & External CLI)
 
-An external restore script (e.g. `restore_ocr_backups.py`, defaulting to `--dry-run` and requiring `--apply` to mutate) should:
+ZotSeek-U provides built-in on-demand restore with no external scripts required:
+
+- **MCP tool:** `restore_ocr_backup` (`dry_run: true` by default; supports `item_key` + optional `pdf_attachment_key`, `collection_key` + `include_subcollections`, or whole `library_key`)
+- **REST endpoint:** `POST http://127.0.0.1:23119/zotseek/restore-ocr-backup`
+- **JavaScript API:** `Zotero.ZotSeek.api.restoreOcrBackup(request)`
+
+When using an external restore script instead (e.g. `restore_ocr_backups.py`, defaulting to `--dry-run` and requiring `--apply` to mutate), follow the same contract:
 
 1. Scan target scope (item / collection / library) for `text/html` child attachments matching Section 2.
 2. Parse and verify each backup HTML using Section 3.5 (version, page count, SHA-256, live source PDF under same parent).

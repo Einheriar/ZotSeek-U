@@ -149,6 +149,24 @@ Both stable identity fields are required. The result reports current configurati
 
 The latest API attempt is stored by stable item identity and model. It contains only the outcome, timestamp, mode, requested PDF key and a short stable reason; it does not retain raw exceptions or document text. A successful operation replaces the previous `lastAttempt`; `lastPdfAttempt` remains until another actual Full extraction records a new diagnostic. Retry remains an explicit caller decision.
 
+### `restoreOcrBackup(request)`
+
+Preview or execute on-demand restore from sibling OCR Backup HTML (v1) attachments ([OCR_BACKUP_FORMAT.md](OCR_BACKUP_FORMAT.md)) in `full` indexing mode without creating UI windows.
+
+```js
+const preview = await Zotero.ZotSeek.api.restoreOcrBackup({
+  libraryKey: 'user',
+  itemKey: 'ABCD2345',          // optional; mutually exclusive with collectionKey
+  pdfAttachmentKey: 'PDFKEY12', // optional; requires itemKey
+  // collectionKey: 'COLL1234', // optional; mutually exclusive with itemKey
+  // includeSubcollections: true,
+  dryRun: true,                 // default true; set false to write cache and re-index
+  force: false,
+});
+```
+
+Validates HTML version, parent/PDF linkage, `PDFWorker` physical page count, optional `zotseek-source-pdf-sha256`, and `zotseek-ft-sha256` before calling Zotero's internal `Fulltext` APIs to restore `.zotero-ft-cache` and re-indexing through `indexItem(..., { pdfTextSource: 'zotero-fulltext-cache' })`. Items are skipped as `already_current` only when both `.zotero-ft-cache` and `lastPdfAttempt.pdfDiagnostic.textSha256` match `zotseek-ft-sha256`. Cloud models verify configuration, disclosure consent, connection verification, and stored API key before any cache mutation; pre-write validation failures leave existing cache and index untouched, whereas an indexing failure after a verified cache write preserves the prior ZotSeek index and reports `cacheAction: 'restored'` without rolling back the restored cache. Busy operations return `outcome: 'busy'` without queueing.
+
 ### `getStats()`
 
 Get statistics about the current index. Available immediately (no pipeline needed).

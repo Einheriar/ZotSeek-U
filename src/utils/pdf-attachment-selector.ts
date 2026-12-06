@@ -24,6 +24,8 @@ export interface PdfAttachmentText {
   pages: PageText[];
   status: PdfAttachmentTextStatus;
   textSource?: 'pdfworker' | 'zotero-fulltext-cache';
+  /** UTF-8 SHA-256 of the complete cache text when read from zotero-fulltext-cache. */
+  textSha256?: string;
 }
 export interface PdfAttachmentPrediction {
   attachmentId: number;
