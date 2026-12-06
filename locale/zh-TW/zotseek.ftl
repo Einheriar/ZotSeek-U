@@ -39,11 +39,24 @@ zotseek-pref-cloudInvalidConfig = Cloud 設定無效：{ $error }
 zotseek-pref-cloudSecureStorageError = 安全憑證儲存失敗：{ $error }
 zotseek-pref-cloudApiKeyPromptTitle = 設定 Cloud API Key
 zotseek-pref-cloudApiKeyPromptMessage = 請貼上{ $provider } API Key。密鑰會使用 Zotero 安全憑證儲存加密，不會寫入一般偏好、設定檔或日誌。
-zotseek-pref-cloudRemoveApiKeyTitle = 刪除 Cloud API Key
-zotseek-pref-cloudRemoveApiKeyMessage = 刪除已儲存的 Cloud API Key？如果 Cloud 目前正在使用，ZotSeek 將切回內建 E5 模型。
-zotseek-pref-cloudConsentTitle = 是否將 Embedding 內容傳送給雲端供應商？
-zotseek-pref-cloudConsentMessage = 選擇 Cloud 後，ZotSeek 會把目前索引模式包含的內容，以及每一次語意或 Hybrid 查詢，傳送給{ $provider }。您需要自帶 API Key（BYOK）。雲端供應商可能向您的帳號收費；全部費用僅支付給供應商，ZotSeek 不收費、不分成，也不參與帳單。連線測試會傳送固定探測文字，也可能產生極少量供應商費用。是否繼續？
-zotseek-pref-cloudConsentCustomMessage = 您選擇了自訂 OpenAI 相容供應商。ZotSeek 會把您的 API Key、目前索引模式包含的內容，以及每一次語意或 Hybrid 查詢，傳送到您自行設定的端點。ZotSeek 無法驗證該服務如何儲存或使用您的資料。端點、模型與維度由您自行負責。是否繼續？
+zotseek-pref-cloudRemoveApiKeyTitle = ZotSeek · 刪除 Cloud API Key
+zotseek-pref-cloudRemoveApiKeyMessage =
+    將刪除本機保存的 Cloud API Key。
+
+    只有當前使用的是 Cloud 模型，刪除后才會切回內置 E5。已建好的云端索引會保留。
+
+    進行中的文獻簡報任務會取消。
+zotseek-pref-cloudConsentTitle = ZotSeek · 啟用云端模型
+zotseek-pref-cloudConsentMessage =
+    啟用后，ZotSeek 會將索引文本以及語義、混合搜索的查詢詞發送給{ $provider }。
+
+    需使用你自己的 API Key，費用由{ $provider }收取，ZotSeek 不收費（連接測試僅發固定文本，也可能產生極少量費用）。
+zotseek-pref-cloudConsentCustomMessage =
+    ZotSeek 會將 API Key、索引文本以及語義、混合搜索的查詢詞發送到以下網址：
+
+    { $endpoint }
+
+    ZotSeek 無法核實該服務如何處理資料。連接測試只使用固定測試文本，服務供應商可能收費。
 zotseek-pref-cloudRegion = 百煉區域
 zotseek-pref-cloudRegionCn = 中國大陸
 zotseek-pref-cloudRegionIntl = 國際站
@@ -82,8 +95,8 @@ zotseek-pref-autoCompact =
     .label = Zotero 閒置時自動壓縮
 zotseek-pref-autoCompactDesc = 需要 Zotero 10 或更新版本。只有在可回收空間足夠且沒有索引工作進行時才會執行。
 zotseek-pref-indexModeMismatch = 索引模式不符
-zotseek-pref-indexModeMismatchDesc = 您的索引是以{ $indexedMode }模式建立，但目前設定為{ $currentMode }。
-zotseek-pref-indexModeMismatchAction = 按一下下方的「檢查並更新索引」以套用新模式。ZotSeek 會重用相容的向量，只計算缺少的部分；您仍可選擇「重建索引」。
+zotseek-pref-indexModeMismatchDesc = 已有索引按「{ $indexedMode }」模式建立，目前設定為「{ $currentMode }」。
+zotseek-pref-indexModeMismatchAction = 點選下方的「檢查并更新索引」，按{ $currentMode }模式更新已有索引。
 zotseek-pref-indexingMode = 索引模式
 zotseek-pref-abstractOnly = 僅摘要
 zotseek-pref-abstractOnlyMenu =
@@ -139,8 +152,11 @@ zotseek-pref-modelStatusBundled = 內建
 zotseek-pref-modelStatusInstalled = 已安裝
 zotseek-pref-modelStatusDownload = 需要下載 · 約 { $size } MB
 zotseek-pref-modelMultilingual = 多語言
-zotseek-modelDownloadChoiceTitle = 安裝 Embedding 模型
-zotseek-modelDownloadChoiceMessage = 尚未安裝 { $model }。自動下載會從 huggingface.co 一次下載約 { $size } MB 並儲存在這部電腦上。ZotSeek 不會將您的 Zotero 文獻庫傳送至 Hugging Face。
+zotseek-modelDownloadChoiceTitle = ZotSeek · 安裝本地模型
+zotseek-modelDownloadChoiceMessage =
+    { $model } 尚未安裝。自動下載會從 Hugging Face 下載約 { $size } MB 的模型文件到本機。
+
+    下載時不會發送 Zotero 文獻庫內容。
 zotseek-modelDownloadAutomatic = 自動下載（建議）
 zotseek-modelDownloadManual = 手動下載
 zotseek-modelDownloadCancel = 取消
@@ -175,15 +191,14 @@ zotseek-pref-serverConfigLoaded = 已設定 Local Server（{ $model }）。編�
 zotseek-pref-serverConfigNone = Local Server（NONE）：尚未設定 Local Server 模型。請在模型選單中選擇 Local Server 以查看設定說明。
 zotseek-pref-serverConfigErrors = Local Server（UNKNOWN）：有 { $errors } 個設定錯誤。請檢查範本中的模型 ID、回送服務 URL、向量維度、Token 配額，以及查詢/文件前綴。
 zotseek-pref-serverModelIncomplete = Local Server 模型資訊不完整。請設定 JSON 範本並重新啟動 Zotero。
-zotseek-serverConfigRequiredTitle = 必須設定 Local Server 模型
-zotseek-serverConfigRequiredMessage = 已選擇 Local Server（{ $state }），但模型資訊不完整。ZotSeek 會保留此選項，但目前無法建立索引或執行語意搜尋。
-
-    編輯：{ $path }
-
-    儲存檔案後重新啟動 Zotero。
+zotseek-serverConfigRequiredTitle = 設定 Local Server
+zotseek-serverConfigRequiredMessage =
+    已選擇 Local Server。設定完成前，索引和語義搜索暫不可用，仍可使用關鍵詞搜索。
 
     { $guidance }
-zotseek-serverConfigMissingEntry = 將範本的「model」欄位設為一個完整的 Local Server 模型物件。
+
+    設定檔：{ $path }
+zotseek-serverConfigMissingEntry = 請填寫設定檔中的 model 字段，保存后重啟 Zotero。
 zotseek-serverConfigInvalidEntry = 範本有 { $errors } 個設定錯誤。請依照範例補齊模型 ID、回送服務 URL、向量維度、Token 配額，以及查詢/文件前綴。
 zotseek-serverConfigOpenLocation = 開啟檔案位置
     .label = 開啟檔案位置
@@ -357,9 +372,11 @@ zotseek-similar-searchFailed = 搜尋失敗：{ $error }
 zotseek-indexing-title = ZotSeek 索引
 zotseek-indexing-clearTitle = 正在清除 ZotSeek 索引
 zotseek-indexing-clearConfirmTitle = 清除 ZotSeek 索引
-zotseek-indexing-clearConfirmMsg = 這會刪除所有已儲存的 Embedding。您將需要重新索引文獻庫。
+zotseek-indexing-clearConfirmMsg =
+    · 此操作會清空所有文獻庫和所有模型的 ZotSeek 索引
+    清除后需要重新索引文獻庫，才能繼續使用 ZotSeek 搜索功能。
 
-    要繼續嗎？
+    Zotero 中的文獻、PDF、筆記和 OCR 緩存不會受影響。
 zotseek-indexing-clearConfirmButton = 清除索引
 zotseek-indexing-initStorage = 正在初始化儲存空間…
 zotseek-indexing-deletingAll = 正在刪除所有 Embedding…
@@ -372,31 +389,33 @@ zotseek-indexing-rebuildConfirmTitle = 重建 ZotSeek 索引
 zotseek-indexing-rebuildConfirmMsg = 將先清除目前模型在所有文庫（個人庫和群組庫）中的索引，再重建{ $scope }中約 { $count } 個項目的索引。其他模型的索引會保留。
 zotseek-indexing-rebuildOcrNotice = 全文重建預設從 PDF 檔案擷取正文。先前從 OCR 快取手動匯入的文字，即使快取和備份仍在，也可能從 ZotSeek 搜尋結果中消失。
 zotseek-indexing-rebuildConfirmButton = 重建索引
-zotseek-indexing-strategyUpdateTitle = 索引分塊策略已更新
-zotseek-indexing-strategyUpdateMessage = { $scope }中有 { $count } 個項目的索引可以更新。系統會逐項處理，成功後才取代該項目的舊索引。現有索引仍可搜尋。
+zotseek-indexing-strategyUpdateTitle = ZotSeek · 索引分塊策略已更新
+zotseek-indexing-strategyUpdateMessage = { $scope }中有 { $count } 個項目使用舊版分塊策略，可以更新索引。
 zotseek-indexing-strategyUpdateButton = 更新索引
-zotseek-indexing-strategyUpdateCloud = 索引文字將傳送給已設定的雲端供應商，可能產生費用。
-zotseek-indexing-strategyUpdateResult = 已更新 { $updated } 個項目，仍保留 { $remaining } 個舊索引。
-zotseek-indexing-strategyUpdateUnavailable = 目前索引範圍內沒有能確認需要更新的舊版項目。舊索引仍可搜尋。
-zotseek-indexing-strategyUpdateBlocked = 請從設定中的「檢查並更新索引」處理舊版索引。
+zotseek-indexing-strategyUpdateCloud = 更新時，ZotSeek 會把相關索引文本發送給{ $provider }，可能產生費用。
+zotseek-indexing-strategyUpdateResult = 本次處理 { $processed } 條，更新 { $updated } 條索引，保留 { $kept } 條舊索引。
+zotseek-indexing-strategyUpdateUnavailable = 當前范圍內未找到可更新的舊索引。
+zotseek-indexing-strategyUpdateBlocked =
+    · 發現未處理的舊索引
+    索引任務正在運行，請稍后再試。
 zotseek-indexing-rebuildingTitle = 正在重建 ZotSeek 索引
 zotseek-indexing-clearingExisting = 正在清除現有索引…
 zotseek-indexing-existingCleared = ✓ 已清除目前模型索引
 zotseek-indexing-loading = 正在載入…
-zotseek-indexing-alreadyInProgress = 索引工作已在進行中…
+zotseek-indexing-alreadyInProgress = 索引任務正在運行，請等待當前任務結束后再試。
 zotseek-indexing-selectItems = 請選取要索引的項目。
 zotseek-indexing-selectCollection = 請先選取一個分類。
 
     （在左側邊欄按一下分類）
-zotseek-indexing-emptyCollection = 分類「{ $name }」沒有可索引的項目。
-zotseek-indexing-emptyCollections = 所選的 { $count } 個分類沒有可索引的項目。
+zotseek-indexing-emptyCollection = 合集「{ $name }」里沒有文獻項目。
+zotseek-indexing-emptyCollections = 所選 { $count } 個合集中沒有文獻項目。
 zotseek-indexing-updateTitle = ZotSeek — 檢查並更新索引
 zotseek-indexing-updateConfirmMsg = 要檢查並更新{ $scope }的索引嗎？ZotSeek 會新增缺少的項目，更新中繼資料、筆記或索引設定已變更的項目，略過未變更項目，並移除已從 Zotero 刪除或目前遭索引規則排除的記錄。索引設定變更可能會使用目前設定重新計算現有項目。
-zotseek-indexing-updateConfirmButton = 檢查並更新
+zotseek-indexing-updateConfirmButton = 檢查并更新索引
 zotseek-indexing-confirmCancel = 取消
 zotseek-indexing-scopeUser = 您的個人文獻庫
 zotseek-indexing-scopeAll = 您的所有文獻庫（個人 + 群組）
-zotseek-indexing-configChangeTitle = ZotSeek — 索引設定已變更
+zotseek-indexing-configChangeTitle = ZotSeek · 索引設定已變化
 zotseek-indexing-configChangeMessage =
     { $scope }中有 { $affected } 個已索引項目的設定記錄需要更新。
     { $rebuildRequired ->
@@ -405,12 +424,17 @@ zotseek-indexing-configChangeMessage =
     }
     檢查也會處理新增、內容變更和符合清理條件的項目。
 zotseek-indexing-configChangeLater = 稍後
-zotseek-resume-title = ZotSeek — 繼續索引
-zotseek-resume-message = 上一次索引工作遭到中斷。ZotSeek 將重新檢查{ $scope }中的全部 { $count } 個項目，並繼續未完成或失敗的更新。已是最新狀態的項目會被略過。如果取消，本次啟動也會略過自動索引維護。現在繼續嗎？
+zotseek-resume-title = ZotSeek · 恢復索引
+zotseek-resume-message =
+    · 上次索引中斷了，請選擇是否繼續。
+
+    點選「繼續索引」后，ZotSeek 會檢查{ $scope }中的 { $count } 個項目，只處理尚未完成或需要更新的項目。
+
+    點「稍后」或關閉窗口，下次啟動 Zotero 時會再次詢問是否繼續。
 zotseek-resume-confirm = 繼續索引
 zotseek-resume-scopeLibrary = 您的文獻庫
 zotseek-resume-scopeUserLibrary = 您的個人文獻庫
-zotseek-resume-scopeCollection = 「{ $name }」分類
+zotseek-resume-scopeCollection = 「{ $name }」合集
 zotseek-resume-scopeCollections = 所選的 { $count } 個分類
 zotseek-resume-scopeItems = 所選項目範圍
 zotseek-indexing-noItemsSelected = 未選取任何項目
@@ -476,7 +500,7 @@ zotseek-export-ok =
 zotseek-export-cancel =
     .label = 取消
 zotseek-export-itemcountSimple = { $count } 個項目 → { $destination }
-zotseek-export-itemcountFiltered = { $total } 個項目中保留 { $kept } 個 → { $destination }（{ $reasons }）
+zotseek-export-itemcountFiltered = 將 { $total } 個項目中的 { $kept } 個保存到「{ $destination }」。跳過原因：{ $reasons }。
 zotseek-export-reasonOtherLibrary = { $count } 個位於其他文獻庫
 zotseek-export-reasonDeleted = { $count } 個已刪除
 zotseek-export-itemcountEmpty = 沒有可新增的項目。
@@ -550,22 +574,25 @@ zotseek-pref-brief-status-failed = 文獻簡報產生失敗：{ $error }
 zotseek-pref-brief-settings-saved = 文獻簡報設定已儲存。
 zotseek-pref-brief-cancelling = 正在取消文獻簡報產生……
 zotseek-pref-brief-consent-title = 允許產生文獻簡報嗎？
-zotseek-pref-brief-test-consent-title = 測試文獻簡報連線嗎？
-zotseek-pref-brief-test-consent-message = 此次測試只會向 { $provider } 傳送固定測試文字，可能產生少量 API 費用；不會傳送論文、筆記或檔案路徑。是否繼續？
+zotseek-pref-brief-test-consent-title = ZotSeek · 測試文獻簡報連接
+zotseek-pref-brief-test-consent-message = ZotSeek 只會向{ $provider }發送固定測試文本，可能產生少量 API 費用。
 zotseek-pref-brief-consent-message = 產生簡報時，ZotSeek 會將文獻標題、摘要和 PDF 頁面文字傳送至 { $provider }；建立提示詞範本時，會傳送兩份範本和你填寫的表單內容。你的 BYOK 帳戶可能產生費用，連線測試也可能產生少量費用。是否繼續？
 zotseek-pref-brief-testing = 正在測試連線……
 zotseek-pref-brief-test-failed = 連線測試失敗：{ $error }
 zotseek-pref-brief-connection-required = 產生文獻簡報前必須先驗證連線。
 zotseek-pref-brief-import-failed = 匯入提示詞失敗：{ $error }
-zotseek-pref-brief-reset-title = 要還原內建提示詞嗎？
-zotseek-pref-brief-reset-message = 這會以內建提示詞取代你的自訂提示詞。是否繼續？
+zotseek-pref-brief-reset-title = ZotSeek · 恢復內置提示詞
+zotseek-pref-brief-reset-message =
+    普通論文和綜述／理論論文的兩套提示詞都會改用內置版本。
+
+    你導入時使用的原文件和已下載的文件會保留。
 zotseek-pref-brief-reset-done = 內建提示詞已還原。
 
 ## Literature brief menu and runtime status
 
 zotseek-menu-generateBrief = 產生文獻簡報
 zotseek-brief-disabled = 文獻簡報功能已停用。
-zotseek-brief-busy = 另一個文獻簡報工作正在執行。
+zotseek-brief-busy = 文獻簡報任務正在運行，請等待當前任務結束后再試。
 zotseek-brief-connection-required = 產生前請先驗證文獻簡報連線。
 zotseek-brief-start-failed = 無法開始產生文獻簡報：{ $error }
 zotseek-brief-cancelling = 正在取消文獻簡報產生……
@@ -577,29 +604,29 @@ zotseek-brief-progress-active = 處理中：{ $title }
 zotseek-brief-progress-latest = { $title }：{ $status }
 zotseek-brief-progress-latest-with-reason = { $title }：{ $status }（{ $reason }）
 zotseek-brief-progress-complete = 文獻簡報工作已完成。
-zotseek-brief-summary-title = 文獻簡報結果
-zotseek-brief-summary-message = 成功：{ $success } · 失敗：{ $failed } · 略過：{ $skipped } · 取消：{ $cancelled }
+zotseek-brief-summary-title = ZotSeek · 文獻簡報結果
+zotseek-brief-summary-message = 已生成 { $success } 篇，失敗 { $failed } 篇，跳過 { $skipped } 篇。
 zotseek-brief-usage-heading = 服務商回報的 Token 用量：
-zotseek-brief-usage-input = 輸入：{ $tokens }
-zotseek-brief-usage-output = 輸出：{ $tokens }
-zotseek-brief-usage-reasoning = 其中推理：{ $tokens }（單獨列示，不再另行加總）
-zotseek-brief-usage-total = 總計：{ $tokens }
+zotseek-brief-usage-input = 輸入 { $tokens }
+zotseek-brief-usage-output = 輸出 { $tokens }
+zotseek-brief-usage-reasoning = 另列推理 { $tokens }
+zotseek-brief-usage-total = 服務供應商報告用量共 { $tokens } Token。
 zotseek-brief-usage-total-unavailable = 總計：服務商未回傳可用資料
 zotseek-brief-usage-requests = 回傳可用用量：{ $reported } / { $total } 次請求
-zotseek-brief-usage-incomplete = 另有 { $count } 次請求未回傳可用用量，以上統計可能不完整，也不等同最終帳單。
+zotseek-brief-usage-incomplete = 用量僅統計服務供應商有回報的請求（{ $reported }／{ $total } 次）。
 zotseek-brief-status-success = 成功
 zotseek-brief-status-failed = 失敗
 zotseek-brief-status-skipped = 已略過
 zotseek-brief-status-cancelled = 已取消
 zotseek-brief-skip-reason-insufficient-text = 無可提取的 PDF 文字
-zotseek-brief-skip-reason-existing-note = 已有子筆記
+zotseek-brief-skip-reason-existing-note = 已有 ZotSeek 簡報
 zotseek-brief-skip-reason-no-main-pdf = 無主要 PDF
 zotseek-brief-select-one = 請選取一篇一般論文或一個 PDF 附件。
 zotseek-brief-invalid-selection = 選取項目不是可處理的論文或 PDF 附件。
-zotseek-brief-existing-note-title = 已有簡報筆記
-zotseek-brief-existing-note-message = 這篇文獻已有子筆記。要再建立一則文獻簡報筆記嗎？
+zotseek-brief-existing-note-title = 已有子筆記
+zotseek-brief-existing-note-message = 這篇文獻已有筆記。是否另建一條文獻簡報筆記？
 zotseek-brief-select-collection = 請先選取一個文獻庫藏集。
-zotseek-brief-no-eligible = 選取的收藏集中沒有可處理的文獻。
+zotseek-brief-no-eligible = 所選合集沒有可生成簡報的文獻。請添加文獻項目，或選擇其他合集后再試。
 zotseek-brief-preparation-changed = 本次準備中的服務商、模型或輸出限制不一致。請重新發起產生並再次確認。
 zotseek-brief-generation-confirm-title = 確認傳送並產生文獻簡報嗎？
 zotseek-brief-generation-confirm-message = 本次將為 { $count } 篇文獻產生簡報，並把標題、摘要和 PDF 頁面文字傳送至 { $provider }（模型：{ $model }）。預估輸入約 { $inputTokens } tokens；單次輸出上限 { $outputTokens } tokens；預計至少 { $requests } 次請求。預估僅供參考，BYOK 帳戶可能產生費用，最終以服務商回傳的用量和帳單為準。是否繼續？
@@ -674,3 +701,227 @@ zotseek-brief-skip-reason-garbled-text = PDF 文字亂碼，模型無法可靠�
 zotseek-pref-brief-model-needs-test = 需要連線測試
 zotseek-brief-wizard-service-restored = 目前提供者和模型已通過測試，原有提示詞繼續有效，簡報設定已恢復就緒。
 zotseek-brief-wizard-setup-damaged = 現有提示詞設定需要修復。請選擇內置範本或重新產生一對提示詞後再繼續。
+
+zotseek-pref-cloudRemoveApiKeyButton = 刪除 API Key
+
+zotseek-pref-cloudReplaceApiKeyTitle = ZotSeek · 更換 Cloud API Key
+
+zotseek-pref-cloudReplaceApiKeyMessage = 請粘貼新的{ $provider } API Key。金鑰會加密保存在 Zotero 的認證儲存空間中。
+
+zotseek-pref-cloudReplaceApiKeyStopsBrief = 更換成功后，當前簡報任務會停止。
+
+zotseek-pref-cloudConsentCustomTitle = ZotSeek · 啟用自定義云端模型
+
+zotseek-pref-cloudConsentNewEndpointTitle = ZotSeek · 確認新的云端網址
+
+zotseek-pref-cloudConsentNewEndpointMessage =
+    服務網址已更換。繼續后，ZotSeek 會將 API Key、索引文本以及語義、混合搜索的查詢詞發送到新網址：
+
+    { $endpoint }
+
+    ZotSeek 無法核實該服務如何處理資料。連接測試只使用固定測試文本，服務供應商可能收費。
+
+zotseek-pref-cloudConsentContinue = 同意并繼續
+
+zotseek-indexing-cloudCostTitle = ZotSeek · 云端索引費用提醒
+
+zotseek-indexing-cloudCostMessage = 如果這次更新需要計算向量，ZotSeek 會把相關索引文本發送給{ $provider }，可能產生費用。
+
+zotseek-indexing-cloudCostContinue = 繼續更新
+
+zotseek-search-serverNeedsConfiguration = Local Server 尚未設定。請到「設置 → 模型」完成設定，或切換到「僅關鍵詞」。
+
+zotseek-search-cloudUnavailable = 搜索失敗。云端服務暫時不可用，請稍后再試一次。
+
+zotseek-search-cloudCredentialError = 搜索失敗。請到 ZotSeek 設置檢查云端 API Key 和權限。
+
+zotseek-search-failedTryAgain = 搜索失敗，請再試一次。
+
+zotseek-search-located = 已在文獻庫中定位 { $found } 個項目。
+
+zotseek-search-locatedWithMissing = 已在文獻庫中定位 { $found } 個項目，另有 { $missing } 個項目找不到。
+
+zotseek-export-statusReasons = 已跳過：{ $reasons }。
+
+zotseek-indexing-collectionReadFailed = 無法讀取合集「{ $name }」，請稍后再試。
+
+zotseek-indexing-collectionsReadFailed = 無法讀取所選的 { $count } 個合集，請稍后再試。
+
+zotseek-indexing-scopeCollection = 「{ $name }」
+
+zotseek-indexing-configChangeChunkReason = · 偵測到分塊上限已提高
+
+zotseek-indexing-configChangeReason = · 偵測到索引設定已變化
+
+zotseek-indexing-configChangeMixed = { $scope }中有 { $rebuild } 個項目需要重新處理，另有 { $reuse } 個可沿用已有索引。
+
+zotseek-indexing-configChangeReprocess = { $scope }中有 { $rebuild } 個項目需要重新處理。
+
+zotseek-indexing-configChangeReuse = { $scope }中有 { $reuse } 個項目可沿用已有索引，無需重新處理。
+
+zotseek-indexing-configChangeFollowup = 點選「檢查并更新索引」后，ZotSeek 還會為新增項目更新索引，并移除已刪除或設為排除的項目所對應的索引紀錄。
+
+zotseek-indexing-strategyUpdateSelected = 你選中的項目中，有 { $count } 個使用舊版分塊策略，可以更新索引。
+
+zotseek-indexing-strategyUpdatePreserve = ZotSeek 會逐條處理，成功后才替換舊索引。舊索引在更新前仍可搜索。PDF 內容缺失時不會覆蓋舊索引。
+
+zotseek-indexing-resultChecked = 已檢查 { $count } 個項目
+
+zotseek-indexing-resultNew = 新建索引　{ $count } 個項目
+
+zotseek-indexing-resultUpdated = 更新已有索引　{ $count } 個項目
+
+zotseek-indexing-resultRemoved = 移除索引紀錄　{ $count } 條
+
+zotseek-indexing-resultFailed = 處理失敗　{ $count } 個項目
+
+zotseek-indexing-resultExcludedBooks = { $count } 本書因當前索引設定被排除。
+
+zotseek-indexing-truncationAdvice = 如需收錄更多內容，可提高分塊上限再更新索引。
+
+zotseek-indexing-incompleteTitle = { $count } 個項目未完成索引
+
+zotseek-indexing-reasonSeparator = { "，" }
+
+zotseek-indexing-failureCount = { $reason } { $count } 個
+
+zotseek-indexing-failure-no-text = 未提取到可用文字
+
+zotseek-indexing-failure-embedding = 向量計算失敗
+
+zotseek-indexing-failure-storage = 保存索引失敗
+
+zotseek-indexing-failure-preserved = 保留舊索引
+
+zotseek-indexing-failure-other = 索引未完成
+
+zotseek-pref-indexActivity =
+    .label = 活動日志
+
+zotseek-indexing-activityTitle = ZotSeek · 活動日志
+
+zotseek-indexing-activityOpenTask = 查看日志
+
+zotseek-indexing-activityEmpty = 暫無近期索引任務。
+
+zotseek-indexing-activityReadError = 無法打開活動日志。
+
+zotseek-indexing-activitySaved = 索引已保存或更新
+
+zotseek-indexing-activityInterrupted = 索引任務中斷。
+
+zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
+
+zotseek-indexing-activityCounts = 檢查 { $checked } 個項目，保存或更新 { $saved } 個，失敗 { $failed } 個，移除 { $removed } 條索引紀錄。
+
+zotseek-indexing-activityKind-update = 更新索引
+
+zotseek-indexing-activityKind-rebuild = 重建索引
+
+zotseek-indexing-activityKind-startup = 啟動索引檢查
+
+zotseek-indexing-activityKind-strategy = 更新分塊策略
+
+zotseek-indexing-removeConfirmTitle = 移除 ZotSeek 索引
+
+zotseek-indexing-removeConfirmButton = 移除索引
+
+zotseek-indexing-removeConfirmMessage = 所選 { $selected } 個項目中，有 { $indexed } 個已建立索引。將移除這 { $indexed } 個項目在所有模型下的 ZotSeek 索引。
+
+zotseek-indexing-removeResult = 已移除索引　{ $count } 個項目
+
+zotseek-indexing-removeNotIndexed = 原本沒有索引　{ $count } 個項目
+
+zotseek-pref-purgeOrphansTitle = 清理孤立索引
+
+zotseek-pref-purgeOrphansConfirm = 清理
+
+zotseek-pref-purgeOrphansMessage = 將永久刪除 { $count } 條找不到對應文獻的 ZotSeek 索引紀錄。
+
+zotseek-pref-purgeOrphansResult = 已清理 { $count } 條孤立索引紀錄。
+
+zotseek-pref-purgeOrphansError = 無法清理孤立索引。
+
+zotseek-pref-compactionError = 無法壓縮資料庫，請稍后再試。
+
+zotseek-pref-compactionResult = 從 { $before } MB 壓縮到 { $after } MB，釋放 { $saved } MB。
+
+zotseek-pref-modelBuildCloudTitle = ZotSeek · 為云端模型建立索引
+
+zotseek-pref-modelBuildLocalTitle = ZotSeek · 為本地模型建立索引
+
+zotseek-pref-modelFillCloudTitle = ZotSeek · 補齊云端模型索引
+
+zotseek-pref-modelFillLocalTitle = ZotSeek · 補齊本地模型索引
+
+zotseek-pref-modelBuildCloud = 用云端建立索引
+
+zotseek-pref-modelBuildLocal = 建立索引
+
+zotseek-pref-modelFillCloud = 用云端補齊索引
+
+zotseek-pref-modelFillLocal = 補齊索引
+
+zotseek-pref-modelBuildLater = 暫不建立
+
+zotseek-pref-modelFillLater = 暫不補齊
+
+zotseek-pref-modelCoveragePreserve = 已切換到新模型，舊模型的索引會保留。
+
+zotseek-pref-modelCoverageEmpty = 偵測到已索引的 { $total } 篇文獻中，還沒有新模型的索引。
+
+zotseek-pref-modelCoveragePartial = 偵測到已索引的 { $total } 篇文獻中，還有 { $missing } 篇缺少新模型的索引。
+
+zotseek-pref-modelCoverageBuild = ZotSeek 會在后臺為其中符合目前設定的文獻建立索引。
+
+zotseek-pref-modelCoverageFill = ZotSeek 會在后臺為其中符合目前設定的文獻補齊索引。
+
+zotseek-pref-modelCoverageCloud = ZotSeek 會在后臺把需要處理的索引文本發送給{ $provider }，可能產生費用。
+
+zotseek-pref-modelCoverageStartError = 無法啟動索引，請重新打開 ZotSeek 設置后再試。
+
+zotseek-pref-removeModel = 移除模型
+
+zotseek-pref-removeModelMessage =
+    移除{ $model }會刪除以下兩項。
+
+    · 已下載的模型文件
+    · 所有文獻庫中由該模型建立的 ZotSeek 索引
+
+zotseek-indexing-similarUnindexedTitle = ZotSeek · 項目未索引
+
+zotseek-indexing-similarUnindexedMessage =
+    「{ $title }」在當前模型下還沒有索引。
+
+    為這篇文獻建立索引后，ZotSeek 會繼續查找相似文獻。
+
+zotseek-indexing-similarIndexNow = 現在索引
+
+zotseek-indexing-similarCloud = 建立索引時，ZotSeek 會把需要計算向量的文本發送給{ $provider }，可能產生費用。
+
+zotseek-brief-existing-note-continue = 繼續
+
+zotseek-brief-generation-confirm-count = 本次將為 { $count } 篇文獻生成簡報。
+
+zotseek-brief-generation-confirm-with-notes = 本次將為 { $count } 篇文獻生成簡報，其中 { $notes } 篇已有普通閱讀筆記。
+
+zotseek-brief-generation-confirm-details =
+    本次會把標題、摘要和 PDF 頁文本發送至{ $provider }（模型：{ $model }）。預計輸入約 { $inputTokens } tokens，單次輸出上限 { $outputTokens } tokens，預計至少 { $requests } 次請求。
+
+    BYOK 賬戶可能產生費用，實際費用以服務供應商賬單為準。
+
+zotseek-pref-brief-test-confirm = 開始測試
+
+zotseek-pref-brief-reset-confirm = 恢復內置提示詞
+
+zotseek-brief-summary-with-cancelled = 已生成 { $success } 篇，失敗 { $failed } 篇，跳過 { $skipped } 篇，取消 { $cancelled } 篇。
+
+zotseek-brief-usage-detail-line = { $details }。
+
+zotseek-brief-usage-none = 服務供應商未返回 Token 用量。費用以服務供應商賬單為準。
+
+zotseek-brief-cannot-start-title = ZotSeek · 生成文獻簡報
+
+zotseek-pref-cloudApiKeyAccept = 確定
+
+zotseek-pref-cloudEndpointApprovalRequired = 請先在 ZotSeek 設定中確認目前雲端服務的網址。

@@ -1987,6 +1987,15 @@ export class VectorStoreSQLite {
     }
   }
 
+  async hasIndexInAnyModel(libraryKey: string, itemKey: string): Promise<boolean> {
+    await this.ensureInit();
+    return Number(await Zotero.DB.valueQueryAsync(
+      `SELECT 1 FROM ${DB_NAME}.items i JOIN ${DB_NAME}.item_models m ON m.item_pk = i.item_pk
+       WHERE i.library_key = ? AND i.item_key = ? LIMIT 1`,
+      [libraryKey, itemKey],
+    )) === 1;
+  }
+
   async getChunkCountByIdentity(libraryKey: string, itemKey: string): Promise<number> {
     await this.ensureInit();
     try {
@@ -2386,7 +2395,7 @@ export class VectorStoreSQLite {
    * connection, so we cannot rely on `ON DELETE CASCADE`. We delete
    * chunks explicitly inside a transaction.
    */
-  async deleteItem(libraryKey: string, itemKey: string): Promise<void> {
+  async deleteItem(libraryKey: string, itemKey: string): Promise<boolean> {
     await this.ensureInit();
 
     const pk = await Zotero.DB.valueQueryAsync(
@@ -2395,7 +2404,7 @@ export class VectorStoreSQLite {
     );
     if (!pk || Number(pk) <= 0) {
       this.logger.debug(`deleteItem: no item for (${libraryKey}, ${itemKey})`);
-      return;
+      return false;
     }
 
     await this.mutateLexicalCorpus(async () => {
@@ -2423,6 +2432,22 @@ export class VectorStoreSQLite {
 
     this.invalidateCache(true);
     this.logger.debug(`Deleted item (${libraryKey}, ${itemKey})`);
+    return true;
+  }
+
+  async purgeOrphanIndexes(): Promise<number> {
+    await this.ensureInit();
+    let removed = 0;
+    await this.mutateLexicalCorpus(async () => {
+      removed = Number(await Zotero.DB.valueQueryAsync(`SELECT COUNT(*) FROM ${DB_NAME}.orphan_items`));
+      await Zotero.DB.queryAsync(
+        `DELETE FROM ${DB_NAME}.chunks WHERE item_pk IN (SELECT item_pk FROM ${DB_NAME}.items WHERE library_key = 'orphan')`,
+      );
+      await Zotero.DB.queryAsync(`DELETE FROM ${DB_NAME}.items WHERE library_key = 'orphan'`);
+      await Zotero.DB.queryAsync(`DELETE FROM ${DB_NAME}.orphan_items`);
+    });
+    this.invalidateCache(true);
+    return removed;
   }
 
   /**
@@ -2478,7 +2503,7 @@ export class VectorStoreSQLite {
     }
     const id = identityFromItem(item);
     if (!id) return;
-    return this.deleteItem(id.libraryKey, id.itemKey);
+    await this.deleteItem(id.libraryKey, id.itemKey);
   }
 
   /** @deprecated Use deleteChunksForItem(libraryKey, itemKey). */

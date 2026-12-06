@@ -41,7 +41,9 @@ test('automatic Full re-index protects existing text while the same PDF is attac
     pdfDiagnostic: { status: 'partial', reason: item.id === 3 ? 'chunk_limit' : 'unavailable', pagesIndexed: 0, pagesTotal: 1 },
   }));
   try {
-    assert.deepEqual(await plugin.indexItemsSilent(items), [2, 3, 4, 6]);
+    const result = await plugin.indexItemsSilent(items);
+    assert.deepEqual(result.successfulIds, [2, 3, 4, 6]);
+    assert.equal(result.attempts.get(1)?.reason, 'preserved');
     assert.deepEqual(consideredForReplacement, ['ITEM0002', 'ITEM0003', 'ITEM0004', 'ITEM0006']);
   } finally {
     textExtractor.extractChunksFromItems = original;

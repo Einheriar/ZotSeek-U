@@ -60,6 +60,8 @@ import {
 import {
   CLOUD_PROVIDER_OPTIONS,
   calculateCloudRecommendedChunkTokens,
+  customEmbeddingEndpoint,
+  getAuthorizedCustomEmbeddingEndpoint,
   getCloudModelSettings,
   getCloudProviderLabel,
   getProviderCatalogEntries,
@@ -84,7 +86,9 @@ import {
   getCloudCredentialRevision,
   maskCloudApiKey,
 } from '../core/cloud-credential-store';
-import { confirmCloudDisclosure, promptForCloudApiKey } from './cloud-model-prompt';
+import { promptForCloudApiKey } from './cloud-model-prompt';
+import { openIndexConfirmationPrompt } from './index-config-change-prompt';
+import { openIndexActivity } from './index-activity';
 import { briefService } from '../core/brief-service';
 import type { BriefPromptSlot } from '../core/brief-prompt-store';
 import {
@@ -370,15 +374,23 @@ function saveCloudSettingsFromUI(doc: any): ReturnType<typeof getCloudModelSetti
 
 async function promptAndSaveCloudApiKey(doc: any): Promise<boolean> {
   const provider = getCloudModelSettings().provider;
-  const apiKey = promptForCloudApiKey(
-    Services.prompt,
-    doc.defaultView || null,
-    getString('pref-cloudApiKeyPromptTitle'),
-    getString('pref-cloudApiKeyPromptMessage', { provider: getCloudProviderLabel(provider) }),
-  );
-  if (!apiKey) return false;
   try {
+    const previous = await cloudCredentialStore.get(provider);
+    const args = { provider: getCloudProviderLabel(provider) };
+    const replacing = !!previous;
+    const message = getString(replacing ? 'pref-cloudReplaceApiKeyMessage' : 'pref-cloudApiKeyPromptMessage', args);
+    const apiKey = promptForCloudApiKey(
+      Services.prompt,
+      doc.defaultView || null,
+      getString(replacing ? 'pref-cloudReplaceApiKeyTitle' : 'pref-cloudApiKeyPromptTitle'),
+      replacing && briefService.isBusy()
+        ? message + '\n\n' + getString('pref-cloudReplaceApiKeyStopsBrief')
+        : message,
+      { accept: getString('pref-cloudApiKeyAccept'), cancel: getString('indexing-confirmCancel') },
+    );
+    if (!apiKey || apiKey === previous || getCloudModelSettings().provider !== provider) return false;
     await cloudCredentialStore.set(apiKey, provider);
+    if (briefService.isBusy()) briefService.cancelAll();
     setCloudConnectionVerified(false, provider);
     await renderCloudSettings(doc);
     return true;
@@ -390,6 +402,26 @@ async function promptAndSaveCloudApiKey(doc: any): Promise<boolean> {
   }
 }
 
+function ensureCloudDisclosure(doc: any, settings: CloudModelSettings): boolean {
+  const { provider } = settings;
+  if (hasCurrentCloudConsent(provider, settings)) return true;
+  const custom = provider === 'custom-openai-compatible';
+  const endpoint = custom ? customEmbeddingEndpoint(settings.customBaseUrl) : '';
+  const changed = custom && !!getAuthorizedCustomEmbeddingEndpoint();
+  const title = getString(changed ? 'pref-cloudConsentNewEndpointTitle'
+    : custom ? 'pref-cloudConsentCustomTitle' : 'pref-cloudConsentTitle');
+  const message = custom
+    ? getString(changed ? 'pref-cloudConsentNewEndpointMessage' : 'pref-cloudConsentCustomMessage', { endpoint })
+    : getString('pref-cloudConsentMessage', { provider: getCloudProviderLabel(provider) });
+  if (!openIndexConfirmationPrompt(
+    Services.prompt, doc.defaultView || null, title, message,
+    getString('pref-cloudConsentContinue'), getString('indexing-confirmCancel'),
+  )) return false;
+  if (cloudConnectionFingerprint(getCloudModelSettings()) !== cloudConnectionFingerprint(settings)) return false;
+  recordCurrentCloudConsent(provider, settings);
+  return true;
+}
+
 async function testCloudConnection(doc: any): Promise<boolean> {
   const settings = saveCloudSettingsFromUI(doc);
   if (!settings) return false;
@@ -397,6 +429,7 @@ async function testCloudConnection(doc: any): Promise<boolean> {
     setCloudStatus(doc, getString('pref-cloudUnconfigured'));
     return false;
   }
+  if (settings.provider === 'custom-openai-compatible' && !ensureCloudDisclosure(doc, settings)) return false;
   setCloudStatus(doc, getString('pref-cloudTesting'));
   const testedCredentialRevision = getCloudCredentialRevision(settings.provider);
   const testedSettingsFingerprint = cloudConnectionFingerprint(settings);
@@ -407,6 +440,11 @@ async function testCloudConnection(doc: any): Promise<boolean> {
       // leave a previously verified provider looking usable in that case.
       setCloudConnectionVerified(false, settings.provider);
       setCloudStatus(doc, getString('pref-cloudApiKeyMissing'));
+      return false;
+    }
+    if (getCloudCredentialRevision(settings.provider) !== testedCredentialRevision
+        || cloudConnectionFingerprint(getCloudModelSettings()) !== testedSettingsFingerprint
+        || (settings.provider === 'custom-openai-compatible' && !hasCurrentCloudConsent(settings.provider, settings))) {
       return false;
     }
     const adapter = createCloudEmbeddingRequestAdapter(settings, apiKey);
@@ -434,27 +472,17 @@ async function testCloudConnection(doc: any): Promise<boolean> {
 }
 
 async function prepareCloudSelection(doc: any): Promise<boolean> {
-  const provider = getCloudModelSettings().provider;
-  if (!hasCurrentCloudConsent(provider)) {
-    const messageKey = provider === 'custom-openai-compatible'
-      ? 'pref-cloudConsentCustomMessage'
-      : 'pref-cloudConsentMessage';
-    const accepted = confirmCloudDisclosure(
-      Services.prompt,
-      doc.defaultView || null,
-      getString('pref-cloudConsentTitle'),
-      getString(messageKey, { provider: getCloudProviderLabel(provider) }),
-    );
-    if (!accepted) return false;
-    recordCurrentCloudConsent(provider);
-  }
+  const settings = getCloudModelSettings();
+  const { provider } = settings;
+  if (!settings.configured || !ensureCloudDisclosure(doc, settings)) return false;
   let hasKey = false;
   try { hasKey = await cloudCredentialStore.has(provider); } catch (error: any) {
     setCloudStatus(doc, getString('pref-cloudSecureStorageError', { error: error?.message || error }));
     return false;
   }
   if (!hasKey && !await promptAndSaveCloudApiKey(doc)) return false;
-  if (!isCloudConnectionVerified() && !await testCloudConnection(doc)) return false;
+  if (cloudConnectionFingerprint(getCloudModelSettings()) !== cloudConnectionFingerprint(settings)) return false;
+  if (!isCloudConnectionVerified(provider) && !await testCloudConnection(doc)) return false;
   return true;
 }
 
@@ -462,13 +490,24 @@ async function maybePromptReindex(doc: any, modelId: string): Promise<void> {
   const { covered, total } = await vectorStoreSQLite.getCoverage(modelId);
   if (total === 0 || covered >= total) return;
   const missing = total - covered;
-  const cloud = getModel(modelId)?.runtime === 'cloud';
-  const yes = Services.prompt.confirm(
-    doc.defaultView || null,
-    cloud ? getString('pref-cloudRebuildTitle') : getString('pref-modelBackfillTitle'),
-    cloud
-      ? getString('pref-cloudRebuildMessage', { count: missing })
-      : getString('pref-modelBackfillMessage', { covered, total, missing }),
+  const provider = getModel(modelId)?.cloudProvider;
+  const cloud = !!provider;
+  const initial = covered === 0;
+  const title = initial
+    ? (cloud ? 'pref-modelBuildCloudTitle' : 'pref-modelBuildLocalTitle')
+    : (cloud ? 'pref-modelFillCloudTitle' : 'pref-modelFillLocalTitle');
+  const action = initial
+    ? (cloud ? 'pref-modelBuildCloud' : 'pref-modelBuildLocal')
+    : (cloud ? 'pref-modelFillCloud' : 'pref-modelFillLocal');
+  const message = [
+    getString('pref-modelCoveragePreserve'),
+    getString(initial ? 'pref-modelCoverageEmpty' : 'pref-modelCoveragePartial', { total, missing }),
+    provider ? getString('pref-modelCoverageCloud', { provider: getCloudProviderLabel(provider) })
+      : getString(initial ? 'pref-modelCoverageBuild' : 'pref-modelCoverageFill'),
+  ].join('\n\n');
+  const yes = openIndexConfirmationPrompt(
+    Services.prompt, doc.defaultView || null, getString(title), message, getString(action),
+    getString(initial ? 'pref-modelBuildLater' : 'pref-modelFillLater'),
   );
   if (yes) {
     const zs = (typeof Zotero !== 'undefined') ? (Zotero as any).ZotSeek : null;
@@ -479,7 +518,7 @@ async function maybePromptReindex(doc: any, modelId: string): Promise<void> {
     } else {
       if (docAlive(doc)) {
         const statusEl = doc.getElementById('zotseek-embeddingModel-status');
-        if (statusEl) statusEl.textContent = 'Could not start indexing; try reopening preferences.';
+        if (statusEl) statusEl.textContent = getString('pref-modelCoverageStartError');
       }
     }
   }
@@ -865,7 +904,7 @@ async function renderManageModels(doc: any): Promise<void> {
     }
     const btn = doc.createElement('button') as any;
     const removable = m.runtime !== 'server' && !m.bundled && m.id !== active;
-    btn.textContent = m.runtime === 'server' ? 'Configured in JSON' : 'Remove';
+    btn.textContent = m.runtime === 'server' ? 'Configured in JSON' : getString('pref-removeModel');
     btn.disabled = !removable;
     if (!removable) {
       btn.title = m.runtime === 'server'
@@ -875,9 +914,12 @@ async function renderManageModels(doc: any): Promise<void> {
           : 'Active model, switch to another model first to remove this one');
     }
     btn.addEventListener('click', async () => {
-      const yes = Services.prompt.confirm(null, 'Remove model',
-        `Remove ${m.label} files and its embeddings from your library?`);
-      if (!yes) return;
+      const yes = openIndexConfirmationPrompt(
+        Services.prompt, doc.defaultView || null, getString('pref-removeModel'),
+        getString('pref-removeModelMessage', { model: m.label }),
+        getString('pref-removeModel'), getString('indexing-confirmCancel'),
+      );
+      if (!yes || m.id === getActiveModelId()) return;
       await removeModelFiles(m);
       await vectorStoreSQLite.deleteModelEmbeddings(m.id);
       if (docAlive(doc)) await renderManageModels(doc);
@@ -1291,7 +1333,7 @@ class PreferencesManager {
             await renderManageModels(doc);
           }
           // maybePromptReindex may trigger a long reindex; guard doc touches inside it
-          await maybePromptReindex(doc, model.id);
+          if (strategyWritable) await maybePromptReindex(doc, model.id);
         } catch (e: any) {
           // Guard: statusEl may throw if the prefs window was closed during a long await
           try {
@@ -1408,7 +1450,6 @@ class PreferencesManager {
 
     const cloudSetKey = doc.getElementById('zotseek-cloud-set-key');
     cloudSetKey?.addEventListener('command', async () => {
-      briefService.cancelAll();
       if (await promptAndSaveCloudApiKey(doc) &&
           getActiveModelSelectionId() === CLOUD_SLOT_SELECTION_ID) {
         embeddingPipeline.reset();
@@ -1419,17 +1460,18 @@ class PreferencesManager {
 
     const cloudRemoveKey = doc.getElementById('zotseek-cloud-remove-key');
     cloudRemoveKey?.addEventListener('command', async () => {
-      const confirmed = Services.prompt.confirm(
-        doc.defaultView || null,
+      const confirmed = openIndexConfirmationPrompt(
+        Services.prompt, doc.defaultView || null,
         getString('pref-cloudRemoveApiKeyTitle'),
         getString('pref-cloudRemoveApiKeyMessage'),
+        getString('pref-cloudRemoveApiKeyButton'), getString('indexing-confirmCancel'), true,
       );
       if (!confirmed) return;
       try {
         const provider = getCloudModelSettings().provider;
         const wasActive = getActiveModelSelectionId() === CLOUD_SLOT_SELECTION_ID;
-        briefService.cancelAll();
         await cloudCredentialStore.clear(provider);
+        if (briefService.isBusy()) briefService.cancelAll();
         setCloudConnectionVerified(false, provider);
         if (wasActive) await embeddingPipeline.setModel(DEFAULT_MODEL_ID);
         autoIndexManager.reload();
@@ -1503,13 +1545,14 @@ class PreferencesManager {
     briefTest?.addEventListener('command', async () => {
       if (briefConnectionTests.has(doc)) return;
       if (!saveBriefSettingsFromUI(doc)) return;
-      const accepted = confirmCloudDisclosure(
+      const accepted = openIndexConfirmationPrompt(
         Services.prompt,
         doc.defaultView || null,
         getString('pref-brief-test-consent-title'),
         getString('pref-brief-test-consent-message', {
           provider: getCloudProviderLabel(getCloudModelSettings().provider),
         }),
+        getString('pref-brief-test-confirm'), getString('indexing-confirmCancel'),
       );
       if (!accepted) return;
       briefConnectionTests.add(doc);
@@ -1570,10 +1613,11 @@ class PreferencesManager {
 
     const resetBriefPrompts = doc.getElementById('zotseek-brief-reset-prompts');
     resetBriefPrompts?.addEventListener('command', async () => {
-      if (!Services.prompt.confirm(
-        doc.defaultView || null,
+      if (!openIndexConfirmationPrompt(
+        Services.prompt, doc.defaultView || null,
         getString('pref-brief-reset-title'),
         getString('pref-brief-reset-message'),
+        getString('pref-brief-reset-confirm'), getString('indexing-confirmCancel'),
       )) return;
       try {
         await briefService.resetPrompts();
@@ -1735,6 +1779,7 @@ class PreferencesManager {
     if (updateBtn) {
       updateBtn.addEventListener('command', () => this.updateIndex());
     }
+    doc.getElementById('zotseek-index-activity-button')?.addEventListener('command', () => openIndexActivity());
 
     const compactBtn = doc.getElementById('zotseek-compact-db');
     if (compactBtn) {
@@ -1786,41 +1831,30 @@ class PreferencesManager {
         'SELECT COUNT(*) FROM zotseek.orphan_items'
       )) || 0;
 
-      const confirmed = Services.prompt.confirm(
-        this.window,
-        'ZotSeek',
-        'This will permanently delete embeddings for items not found in your current Zotero library. Continue?'
+      const confirmed = openIndexConfirmationPrompt(
+        Services.prompt, this.window, getString('pref-purgeOrphansTitle'),
+        getString('pref-purgeOrphansMessage', { count: before }),
+        getString('pref-purgeOrphansConfirm'), getString('indexing-confirmCancel'), true,
       );
       if (!confirmed) return;
 
-      await Z.DB.executeTransaction(async () => {
-        await Z.DB.queryAsync(
-          `DELETE FROM zotseek.chunks WHERE item_pk IN (
-             SELECT item_pk FROM zotseek.items WHERE library_key = 'orphan'
-           )`
-        );
-        await Z.DB.queryAsync(
-          `DELETE FROM zotseek.items WHERE library_key = 'orphan'`
-        );
-        await Z.DB.queryAsync(`DELETE FROM zotseek.orphan_items`);
-      });
+      const removed = await vectorStoreSQLite.purgeOrphanIndexes();
 
-      this.logger.info(`Purged ${before} orphan entries`);
+      this.logger.info(`Purged ${removed} orphan entries`);
 
       // Refresh stats: orphan count and overall index stats (chunks/storage).
       await this.loadHealthStats();
       await this.loadStatsAndCheckMismatch();
 
       const pw = new Z.ProgressWindow({ closeOnClick: true });
-      pw.changeHeadline('Orphans Purged');
-      pw.addDescription(`Removed ${before} unresolved entries.`);
+      pw.changeHeadline('ZotSeek');
+      pw.addDescription(getString('pref-purgeOrphansResult', { count: removed }));
       pw.show();
       pw.startCloseTimer(4000);
     } catch (e: any) {
       this.logger.error(`purgeOrphans failed: ${e?.message || e}`);
       const pw = new Z.ProgressWindow({ closeOnClick: true });
-      pw.changeHeadline('Purge Failed');
-      pw.addDescription(e?.message || String(e));
+      pw.changeHeadline(getString('pref-purgeOrphansError'));
       pw.show();
       pw.startCloseTimer(4000);
     }
@@ -1902,6 +1936,9 @@ class PreferencesManager {
                 currentMode: currentModeLabel,
               }),
             );
+            setText('zotseek-indexmode-warning-action', getString('pref-indexModeMismatchAction', {
+              currentMode: currentModeLabel,
+            }));
           } else {
             // Hide warning - modes match or no papers indexed
             warningBox.style.display = 'none';
@@ -1977,7 +2014,8 @@ class PreferencesManager {
     } catch (e: any) {
       const pw = new Z.ProgressWindow({ closeOnClick: true });
       pw.changeHeadline(getString('pref-compactionFailed'));
-      pw.addDescription(e?.message || String(e));
+      this.logger.error('Database compaction failed', e);
+      pw.addDescription(getString(e?.code === 'INDEX_BUSY' ? 'indexing-alreadyInProgress' : 'pref-compactionError'));
       pw.show();
       pw.startCloseTimer(4000);
     }

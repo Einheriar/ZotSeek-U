@@ -47,6 +47,7 @@ import {
   type BriefRunnerSettings,
 } from './brief-generation-runner';
 import { BriefNoteWriter } from './brief-note-writer';
+import { parseBriefNoteProvenance } from './brief-note-provenance';
 import {
   briefPromptStore,
   BriefPromptStoreError,
@@ -111,6 +112,7 @@ export interface BriefGenerationRequest {
   key: string;
   target: BriefSourceTarget;
   allowExistingNotes?: boolean;
+  skipExistingBrief?: boolean;
   skipReason?: string;
 }
 
@@ -204,6 +206,7 @@ export function summarizeBriefJobUsage(
     requestCount += usage.requestCount;
     reportedRequests += usage.reportedRequests;
     unreportedRequests += usage.unreportedRequests;
+    if (usage.reportedRequests === 0) continue;
     if (usage.promptTokens === undefined) promptComplete = false;
     if (usage.completionTokens === undefined) completionComplete = false;
     if (usage.promptTokens !== undefined) {
@@ -268,18 +271,26 @@ async function promptStatus(prompt: StoredBriefPrompt): Promise<BriefRuntimeProm
   };
 }
 
-function hasAnyChildNotes(parent: any): boolean {
-  if (!parent || typeof parent.getNotes !== 'function') return false;
+export function getBriefChildNoteState(parent: any): { any: boolean; generated: boolean } {
+  const state = { any: false, generated: false };
+  if (!parent || typeof parent.getNotes !== 'function') return state;
   const ids = parent.getNotes();
   if (!Array.isArray(ids)) throw new Error('Zotero returned an invalid Child Note list.');
   const items = getZotero()?.Items;
   if (!items || typeof items.get !== 'function') {
     throw new Error('Zotero Note lookup is unavailable.');
   }
-  return ids.some((id: number) => {
+  for (const id of ids) {
     const note = items.get(id);
-    return !!note && note.deleted !== true && note.isDeleted?.() !== true;
-  });
+    if (!note || note.deleted === true || note.isDeleted?.() === true || note.inTrash === true) continue;
+    state.any = true;
+    const html = note.getNote?.();
+    if (typeof html === 'string' && parseBriefNoteProvenance(html)) {
+      state.generated = true;
+      break;
+    }
+  }
+  return state;
 }
 
 export class BriefService {
@@ -639,6 +650,12 @@ export class BriefService {
     if (this.promptContext || this.scheduler.isCollectionActive()) {
       throw new Error('Another literature-brief task is still running.');
     }
+    if (request.skipExistingBrief && getBriefChildNoteState(request.target.parent).generated) {
+      return {
+        status: 'skipped',
+        result: { key: request.key, status: 'skipped', reason: 'existing_note' },
+      };
+    }
     const built = await this.sourceBuilder().build(request.target);
     if (built.status === 'insufficient_text') {
       const runnerResult: BriefGenerationRunnerResult = {
@@ -698,11 +715,15 @@ export class BriefService {
     };
   }
 
-  private noteWriter(): BriefNoteWriter {
+  private noteWriter(skipExistingBrief: boolean): BriefNoteWriter {
     const Z = getZotero();
+    const hasBlockingNotes = (parent: unknown) => {
+      const notes = getBriefChildNoteState(parent);
+      return skipExistingBrief ? notes.generated : notes.any;
+    };
     return new BriefNoteWriter({
       identityOf: item => identityFromItem(item as any),
-      hasAnyChildNotes,
+      hasAnyChildNotes: hasBlockingNotes,
       canWrite: parent => {
         const library = Z?.Libraries?.get?.((parent as any)?.libraryID);
         return !!library && library.editable !== false;
@@ -736,7 +757,7 @@ export class BriefService {
           writable: !!parent && !!library && library.editable !== false,
           attachmentBelongs: !!parent && Number.isSafeInteger(attachmentParentID)
             && attachmentParentID === Number(parent.id),
-          hasChildNotes: !!parent && hasAnyChildNotes(parent),
+          hasChildNotes: !!parent && hasBlockingNotes(parent),
         };
       },
     });
@@ -761,13 +782,16 @@ export class BriefService {
     if (prepared.preparationBinding !== this.preparationBinding(confirmedPrompts)) {
       return { status: 'failed', reason: 'preparation_changed' };
     }
+    if (request.skipExistingBrief && getBriefChildNoteState(prepared.source.parent.value).generated) {
+      return { status: 'skipped', reason: 'existing_note' };
+    }
     this.activeClients.add(client);
     try {
       context.throwIfCancelled();
       const runner = new BriefGenerationRunner({
         sourceBuilder: this.sourceBuilder(),
         client,
-        noteWriter: this.noteWriter(),
+        noteWriter: this.noteWriter(request.skipExistingBrief === true),
       });
       const result = await runner.run({
         source: prepared.source,
@@ -805,7 +829,9 @@ export class BriefService {
   async runCollection(requests: readonly BriefGenerationRequest[]): Promise<BriefJobResult[]> {
     this.assertGenerationReady(true);
     if (this.promptContext) throw new Error('Prompt customization is still running.');
-    const outcomes = await this.scheduler.runCollection(requests.map(request => this.task(request)));
+    const outcomes = await this.scheduler.runCollection(requests.map(request => this.task({
+      ...request, skipExistingBrief: true, allowExistingNotes: false,
+    })));
     this.resolveIdleWaiters();
     return outcomes.map(outcome => this.outcome(outcome));
   }

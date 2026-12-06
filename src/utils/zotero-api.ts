@@ -183,7 +183,7 @@ export class ZoteroAPI {
    * Get all items in a collection using Search API
    * Reference: https://windingwind.github.io/doc-for-zotero-plugin-dev/main/search-operations.html
    */
-  async getCollectionItems(collectionId: number, libraryId?: number): Promise<ZoteroItem[]> {
+  async getCollectionItems(collectionId: number, libraryId?: number, strict = false): Promise<ZoteroItem[]> {
     try {
       const s = new Zotero.Search();
       s.libraryID = libraryId || Zotero.Libraries.userLibraryID;
@@ -193,8 +193,9 @@ export class ZoteroAPI {
       s.addCondition('itemType', 'isNot', 'note');
 
       const itemIDs = await s.search();
-      return Zotero.Items.getAsync(itemIDs);
+      return await Zotero.Items.getAsync(itemIDs);
     } catch (error) {
+      if (strict) throw error;
       debug(`Failed to get collection items: ${error}`);
       return [];
     }

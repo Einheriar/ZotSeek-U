@@ -11,7 +11,7 @@ import { DEFAULT_MODEL_ID, getActiveModel, getModel, ModelConfig, modelBasePath,
 import { findModelLocation, ensureModelsResourceSubstitution } from './model-download';
 import { ServerEmbeddingClient } from './server-embedding-client';
 import { CloudEmbeddingClient } from './cloud-embedding-client';
-import { cloudCredentialStore } from './cloud-credential-store';
+import { cloudCredentialStore, getCloudCredentialRevision } from './cloud-credential-store';
 import {
   createCloudEmbeddingRequestAdapter,
 } from './cloud-embedding-adapter';
@@ -350,28 +350,52 @@ export class EmbeddingPipeline {
         cloudQueryRole === undefined || cloudDocumentRole === undefined) {
       throw new Error(`Cloud model '${this.model.id}' is missing its provider configuration.`);
     }
-    if (!isCloudModelConfigured()) {
+    const settings = getCloudModelSettings();
+    if (settings.provider !== cloudProvider || !isCloudModelConfigured(settings)) {
       throw new Error(
         'Cloud model configuration is incomplete. Open ZotSeek Settings and select a Cloud model.',
       );
     }
-    if (!hasCurrentCloudConsent(cloudProvider)) {
-      throw new Error('Cloud disclosure has not been accepted. Open ZotSeek Settings and select Cloud again.');
+    if (!hasCurrentCloudConsent(cloudProvider, settings)) {
+      throw Object.assign(new Error('Confirm the current Cloud endpoint in ZotSeek settings.'), {
+        code: 'CLOUD_DISCLOSURE_REQUIRED',
+      });
     }
     if (!isCloudConnectionVerified(cloudProvider)) {
       throw new Error('Cloud connection is not verified. Test it in ZotSeek Settings before use.');
     }
+    const credentialRevision = getCloudCredentialRevision(cloudProvider);
     const apiKey = await cloudCredentialStore.get(cloudProvider);
     if (!apiKey) {
       throw new Error('Cloud API key is missing. Open ZotSeek Settings and configure Cloud Model.');
     }
-    const adapter = createCloudEmbeddingRequestAdapter(getCloudModelSettings(), apiKey);
+    // Pin the disclosed endpoint across the asynchronous credential lookup.
+    const currentSettings = getCloudModelSettings();
+    if (getCloudCredentialRevision(cloudProvider) !== credentialRevision
+        || !isCloudConnectionVerified(cloudProvider)
+        || !hasCurrentCloudConsent(cloudProvider, currentSettings)
+        || JSON.stringify(currentSettings) !== JSON.stringify(settings)) {
+      throw new Error('Cloud settings changed while opening the connection.');
+    }
+    const adapter = createCloudEmbeddingRequestAdapter(settings, apiKey);
     this.cloudClient = new CloudEmbeddingClient({
       adapter,
       dimensions: this.model.dimensions,
       apiKey,
       batchSize: cloudBatchSize,
     });
+  }
+
+  private assertCloudDestinationReady(): void {
+    const settings = getCloudModelSettings();
+    if (settings.provider !== this.model.cloudProvider
+        || getActiveModel().id !== this.model.id
+        || !hasCurrentCloudConsent(settings.provider, settings)
+        || !isCloudConnectionVerified(settings.provider)) {
+      throw Object.assign(new Error('Confirm the current Cloud endpoint in ZotSeek settings.'), {
+        code: 'CLOUD_DISCLOSURE_REQUIRED',
+      });
+    }
   }
 
   /**
@@ -496,6 +520,7 @@ export class EmbeddingPipeline {
     }
     if (this.model.runtime === 'cloud') {
       if (!this.cloudClient) await this.init();
+      this.assertCloudDestinationReady();
       const start = Date.now();
       const retries = kind === 'query' ? 1 : 3;
       const [embedding] = await this.cloudClient!.embed([text], {
@@ -630,6 +655,7 @@ export class EmbeddingPipeline {
       return this.serverClient.embed(prepared);
     }
     if (this.model.runtime === 'cloud' && this.cloudClient) {
+      this.assertCloudDestinationReady();
       return this.cloudClient.embed(texts, { kind: 'document' });
     }
     throw new Error('embedDocuments is only available with an HTTP-backed model');

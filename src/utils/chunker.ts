@@ -1334,7 +1334,7 @@ export interface FullModeChunkSources {
   pagesTotal?: number;
 }
 
-const FULL_MODE_NOTE_CHUNK_LIMIT = 30;
+export const FULL_MODE_NOTE_CHUNK_LIMIT = 30;
 
 export interface FullModeChunkAllocation {
   maxChunks: number;

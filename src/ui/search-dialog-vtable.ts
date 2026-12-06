@@ -18,7 +18,7 @@ import {
   isCanonicalIndexingMode,
   normalizeCurrentIndexingMode,
 } from '../utils/indexing-mode';
-import { showServerModelConfigurationPromptIfNeeded } from './server-model-prompt';
+import { getSelectedServerModelConfigurationIssue } from '../core/server-model-config';
 import {
   normalizeMinSimilarityPercent,
   normalizeSearchTopK,
@@ -27,6 +27,7 @@ import {
   addItemsToCollection as sharedAddItemsToCollection,
   populateCollectionMenu as sharedPopulateCollectionMenu,
   exportItemsToNewCollection,
+  formatCollectionExportStatus,
 } from './collection-export';
 
 declare const Zotero: any;
@@ -395,8 +396,8 @@ export class ZotSeekDialogVTable {
       this.setStatus(getString('search-queryTooShort'));
       return;
     }
-    if (this.searchMode !== 'keyword' && showServerModelConfigurationPromptIfNeeded()) {
-      this.setStatus(getString('pref-serverModelIncomplete'));
+    if (this.searchMode !== 'keyword' && getSelectedServerModelConfigurationIssue()) {
+      this.setStatus(getString('search-serverNeedsConfiguration'));
       return;
     }
 
@@ -480,9 +481,15 @@ export class ZotSeekDialogVTable {
 
       // Don't steal focus - let user continue typing in whichever field they're in
 
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.setStatus(getString('search-failed', { error: message }));
+    } catch (error: any) {
+      const code = error?.code;
+      this.setStatus(getString(
+        code === 'CLOUD_DISCLOSURE_REQUIRED' ? 'pref-cloudEndpointApprovalRequired'
+          : code === 'CLOUD_EMBEDDING_UNAVAILABLE' || (code === 'CLOUD_EMBEDDING_REQUEST_ERROR' && error.status >= 500)
+          ? 'search-cloudUnavailable'
+          : code === 'CLOUD_EMBEDDING_REQUEST_ERROR' && (error.status === 401 || error.status === 403)
+            ? 'search-cloudCredentialError' : 'search-failedTryAgain',
+      ));
       this.logger.error('Search failed:', error);
     } finally {
       this.isSearching = false;
@@ -1113,6 +1120,21 @@ export class ZotSeekDialogVTable {
     } catch { return undefined; }
   }
 
+  private getLiveSelection(results: readonly (SearchResult | HybridSearchResult)[]): { ids: number[]; missing: number } {
+    const ids = new Set<number>();
+    const missing = new Set<string | object>();
+    for (const result of results) {
+      const id = this.resolveResultItem(result);
+      if (id !== undefined) ids.add(id);
+      else missing.add(result.itemKey ? `${result.libraryKey}|${result.itemKey}` : result);
+    }
+    return { ids: [...ids], missing: missing.size };
+  }
+
+  private showLocatedCount(found: number, missing: number): void {
+    this.setStatus(getString(missing ? 'search-locatedWithMissing' : 'search-located', { found, missing }));
+  }
+
   /**
    * Handle double-click / Enter on row
    */
@@ -1124,7 +1146,7 @@ export class ZotSeekDialogVTable {
         const orphanKey = (result as SearchResult).itemKey ?? '?';
         const orphanLib = (result as SearchResult).libraryKey ?? '?';
         this.logger.warn(`Cannot open orphan result (${orphanLib}, ${orphanKey})`);
-        this.setStatus(getString('search-itemNotFound'));
+        this.showLocatedCount(0, 1);
         return;
       }
       // Get page number (exact from Find Pages, or estimated from index)
@@ -1154,7 +1176,7 @@ export class ZotSeekDialogVTable {
         const orphanKey = (result as SearchResult).itemKey ?? '?';
         const orphanLib = (result as SearchResult).libraryKey ?? '?';
         this.logger.warn(`Cannot open orphan result (${orphanLib}, ${orphanKey})`);
-        this.setStatus(getString('search-itemNotFound'));
+        this.showLocatedCount(0, 1);
         return;
       }
       const exactPage = this.resultsTable?.getExactPage(localId);
@@ -1163,15 +1185,9 @@ export class ZotSeekDialogVTable {
       this.openItem(localId, pageNumber, hybridResult.pdfAttachmentKey);
     } else {
       // Multiple selection: select all in Zotero library (skip orphans)
-      const itemIds = results
-        .map(r => this.resolveResultItem(r))
-        .filter((id): id is number => id !== undefined);
-      // Deduplicate in case same paper appears multiple times (different chunks)
-      const uniqueIds = [...new Set(itemIds)];
-      const orphanCount = results.length - itemIds.length;
-      this.zoteroAPI.selectItems(uniqueIds);
-      const orphanNote = orphanCount > 0 ? ` (${orphanCount} not in local library)` : '';
-      this.setStatus(`Selected ${uniqueIds.length} items in library${orphanNote}`);
+      const { ids, missing } = this.getLiveSelection(results);
+      if (ids.length) this.zoteroAPI.selectItems(ids);
+      this.showLocatedCount(ids.length, missing);
     }
   }
 
@@ -1219,18 +1235,13 @@ export class ZotSeekDialogVTable {
     if (!this.window || indices.length === 0) return;
 
     const doc = this.window.document;
-    const results = indices.map(i => this.resultsTable?.getResultAt(i)).filter(Boolean);
+    const results = indices.map(i => this.resultsTable?.getResultAt(i))
+      .filter((result): result is SearchResult | HybridSearchResult => !!result);
     if (results.length === 0) return;
 
     // Get unique item IDs (same paper might appear multiple times as different chunks).
     // Filter out orphan results that have no resolved local itemId.
-    const itemIds = [
-      ...new Set(
-        results
-          .map(r => this.resolveResultItem(r!))
-          .filter((id): id is number => id !== undefined)
-      ),
-    ];
+    const { ids: itemIds, missing } = this.getLiveSelection(results);
     const itemCount = itemIds.length;
     if (itemCount === 0) {
       this.logger.warn('Context menu skipped: all selected results are orphans (not in local library)');
@@ -1250,7 +1261,7 @@ export class ZotSeekDialogVTable {
       } else {
         this.zoteroAPI.selectItems(itemIds);
       }
-      this.setStatus(`Selected ${itemCount} item${itemCount > 1 ? 's' : ''} in library`);
+      this.showLocatedCount(itemCount, missing);
     });
     popup.appendChild(showInLibrary);
 
@@ -1267,7 +1278,7 @@ export class ZotSeekDialogVTable {
     const newCollectionItem = doc.createElementNS('http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul', 'menuitem');
     newCollectionItem.setAttribute('data-l10n-id', 'zotseek-export-addToCollectionNew');
     newCollectionItem.addEventListener('command', async () => {
-      await this.saveItemsAsNewCollection(itemIds, this.suggestedNameForQuery());
+      await this.saveItemsAsNewCollection(itemIds, this.suggestedNameForQuery(), missing);
     });
     collectionPopup.appendChild(newCollectionItem);
 
@@ -1345,23 +1356,18 @@ export class ZotSeekDialogVTable {
    * Invoke the export dialog for the given item IDs and show a status summary.
    * Used by both the submenu "New collection..." entry and the footer button.
    */
-  private async saveItemsAsNewCollection(itemIds: number[], suggestedName: string): Promise<void> {
+  private async saveItemsAsNewCollection(itemIds: number[], suggestedName: string, unresolved = 0): Promise<void> {
     if (!this.window || itemIds.length === 0) return;
     try {
       const summary = await exportItemsToNewCollection({
         items: itemIds,
+        unresolved,
         suggestedName,
         window: this.window,
         logger: this.logger,
       });
       if (summary === null) return; // user canceled
-      const base = getString('export-statusExported',
-        { count: summary.addedCount, name: summary.collectionName });
-      const full = summary.skippedCount > 0
-        ? getString('export-statusExportedSkipped',
-            { count: summary.addedCount, name: summary.collectionName, skipped: summary.skippedCount })
-        : base;
-      this.setStatus(full);
+      this.setStatus(formatCollectionExportStatus(summary));
     } catch (error: any) {
       const msg = error?.message || error?.toString() || 'Unknown error';
       this.logger.error(`Export to collection failed: ${msg}`);
@@ -1378,9 +1384,9 @@ export class ZotSeekDialogVTable {
     if (!this.resultsTable) return;
     // resultsTable.getResultItemIds() does NOT dedupe; in location-granularity
     // mode each row is a separate chunk with the same itemId. Dedupe here.
-    const itemIds = [...new Set(this.resultsTable.getResultItemIds())];
+    const { ids: itemIds, missing } = this.getLiveSelection(this.displayedResults);
     if (itemIds.length === 0) return;
-    await this.saveItemsAsNewCollection(itemIds, this.suggestedNameForQuery());
+    await this.saveItemsAsNewCollection(itemIds, this.suggestedNameForQuery(), missing);
   }
 
   /**

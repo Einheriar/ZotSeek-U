@@ -20,13 +20,14 @@
  * `zoteroAPI` is structurally typed so tests can pass a stub.
  */
 export async function collectCollectionItems(
-  zoteroAPI: { getCollectionItems: (collectionId: number, libraryId?: number) => Promise<any[]> },
+  zoteroAPI: { getCollectionItems: (collectionId: number, libraryId?: number, strict?: boolean) => Promise<any[]> },
   entries: Array<{ libraryId: number; collectionId: number }>,
+  strict = false,
 ): Promise<any[]> {
   const seen = new Set<number>();
   const items: any[] = [];
   for (const entry of entries) {
-    const collectionItems = await zoteroAPI.getCollectionItems(entry.collectionId, entry.libraryId);
+    const collectionItems = await zoteroAPI.getCollectionItems(entry.collectionId, entry.libraryId, strict);
     for (const item of collectionItems || []) {
       if (!item?.isRegularItem?.()) continue;
       if (seen.has(item.id)) continue;

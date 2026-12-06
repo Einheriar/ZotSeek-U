@@ -39,11 +39,24 @@ zotseek-pref-cloudInvalidConfig = Invalid Cloud configuration: { $error }
 zotseek-pref-cloudSecureStorageError = Secure credential storage failed: { $error }
 zotseek-pref-cloudApiKeyPromptTitle = Set Cloud API Key
 zotseek-pref-cloudApiKeyPromptMessage = Paste your { $provider } API Key. It will be encrypted using Zotero secure credential storage and will not be written to preferences, configuration files, or logs.
-zotseek-pref-cloudRemoveApiKeyTitle = Remove Cloud API Key
-zotseek-pref-cloudRemoveApiKeyMessage = Remove the saved Cloud API Key? If Cloud is active, ZotSeek will switch back to the built-in E5 model.
-zotseek-pref-cloudConsentTitle = Send embedding content to a Cloud provider?
-zotseek-pref-cloudConsentMessage = When Cloud is selected, ZotSeek sends content included by the current indexing mode and every semantic or Hybrid query to { $provider }. You must provide your own API Key (BYOK). The provider may charge your account; all fees are paid only to the provider. ZotSeek does not charge, receive a share, or participate in billing. A connection test sends fixed probe text and may also incur a very small provider charge. Continue?
-zotseek-pref-cloudConsentCustomMessage = You selected a custom OpenAI-compatible provider. ZotSeek will send your API Key, the content included by the current indexing mode, and every semantic or Hybrid query to the endpoint you configured. ZotSeek cannot verify how that service stores or uses your data. You are responsible for the endpoint, model, and dimensions you configured. Continue?
+zotseek-pref-cloudRemoveApiKeyTitle = ZotSeek · 클라우드 API 키 삭제
+zotseek-pref-cloudRemoveApiKeyMessage =
+    이 컴퓨터에 저장된 클라우드 API 키를 삭제합니다.
+
+    현재 클라우드 모델을 사용 중인 경우에만 내장 E5로 전환합니다. 기존 클라우드 색인은 유지됩니다.
+
+    진행 중인 문헌 브리프 작업은 취소됩니다.
+zotseek-pref-cloudConsentTitle = ZotSeek · 클라우드 모델 사용
+zotseek-pref-cloudConsentMessage =
+    ZotSeek가 색인 텍스트와 의미 또는 혼합 검색어를 { $provider }에 전송합니다.
+
+    본인의 API 키를 사용해야 합니다. 요금은 { $provider }에서 청구할 수 있으며 ZotSeek는 요금을 받지 않습니다. 연결 테스트는 고정 문구만 전송하며 소액의 요금이 발생할 수 있습니다.
+zotseek-pref-cloudConsentCustomMessage =
+    ZotSeek가 사용자의 API 키, 색인 텍스트와 의미 또는 혼합 검색어를 다음 주소로 전송합니다.
+
+    { $endpoint }
+
+    ZotSeek는 서비스가 데이터를 처리하는 방식을 확인할 수 없습니다. 연결 테스트에는 고정 문구만 사용하며 제공업체에서 요금을 청구할 수 있습니다.
 zotseek-pref-cloudRegion = Bailian Region
 zotseek-pref-cloudRegionCn = Mainland China
 zotseek-pref-cloudRegionIntl = International
@@ -84,8 +97,8 @@ zotseek-pref-autoCompact =
     .label = Zotero가 유휴 상태일 때 자동으로 압축
 zotseek-pref-autoCompactDesc = Zotero 10 이상이 필요합니다. 회수할 공간이 충분하고 색인 작업이 진행 중이 아닐 때만 실행됩니다.
 zotseek-pref-indexModeMismatch = 색인 모드 불일치
-zotseek-pref-indexModeMismatchDesc = 색인은 { $indexedMode } 모드로 생성되었지만 현재 설정은 { $currentMode }입니다.
-zotseek-pref-indexModeMismatchAction = 새 모드를 적용하려면 아래의 “색인 확인 및 업데이트”를 클릭하세요. ZotSeek는 호환되는 벡터를 재사용하고 누락된 부분만 계산하며, “색인 재구성”도 계속 선택할 수 있습니다.
+zotseek-pref-indexModeMismatchDesc = 기존 색인은 ‘{ $indexedMode }’ 모드에서 만들었습니다. 현재 설정은 ‘{ $currentMode }’입니다.
+zotseek-pref-indexModeMismatchAction = 아래의 ‘색인 확인 및 업데이트’를 눌러 { $currentMode } 모드로 기존 색인을 업데이트하세요.
 zotseek-pref-indexingMode = 색인 모드
 zotseek-pref-abstractOnly = 초록만
 zotseek-pref-abstractOnlyMenu =
@@ -141,8 +154,11 @@ zotseek-pref-modelStatusBundled = 기본 제공
 zotseek-pref-modelStatusInstalled = 설치됨
 zotseek-pref-modelStatusDownload = 다운로드 필요 · 약 { $size }MB
 zotseek-pref-modelMultilingual = 다국어
-zotseek-modelDownloadChoiceTitle = 임베딩 모델 설치
-zotseek-modelDownloadChoiceMessage = { $model }이(가) 설치되지 않았습니다. 자동 다운로드는 huggingface.co에서 약 { $size }MB를 한 번 받아 이 컴퓨터에 저장합니다. ZotSeek는 Zotero 라이브러리를 Hugging Face로 전송하지 않습니다.
+zotseek-modelDownloadChoiceTitle = ZotSeek · 로컬 모델 설치
+zotseek-modelDownloadChoiceMessage =
+    { $model } 모델이 설치되어 있지 않습니다. 자동 다운로드는 Hugging Face에서 약 { $size } MB의 파일을 이 컴퓨터에 저장합니다.
+
+    다운로드할 때 Zotero 라이브러리 내용은 전송되지 않습니다.
 zotseek-modelDownloadAutomatic = 자동 다운로드 (권장)
 zotseek-modelDownloadManual = 수동 다운로드
 zotseek-modelDownloadCancel = 취소
@@ -177,15 +193,14 @@ zotseek-pref-serverConfigLoaded = Local Server ({ $model })이(가) 설정되었
 zotseek-pref-serverConfigNone = Local Server (NONE): Local Server 모델이 설정되지 않았습니다. 모델 메뉴에서 Local Server를 선택하면 설정 안내를 볼 수 있습니다.
 zotseek-pref-serverConfigErrors = Local Server (UNKNOWN): 구성 오류 { $errors }개. 모델 ID, 루프백 서비스 URL, 벡터 차원, 토큰 예산 및 쿼리/문서 접두사를 확인하세요.
 zotseek-pref-serverModelIncomplete = Local Server 모델 정보가 불완전합니다. JSON 템플릿을 구성하고 Zotero를 다시 시작하세요.
-zotseek-serverConfigRequiredTitle = Local Server 모델 구성 필요
-zotseek-serverConfigRequiredMessage = Local Server ({ $state })이(가) 선택되었지만 모델 정보가 불완전합니다. ZotSeek는 이 선택을 유지하지만 지금은 색인 작업이나 의미 검색을 실행할 수 없습니다.
-
-    편집: { $path }
-
-    파일을 저장한 뒤 Zotero를 다시 시작하세요.
+zotseek-serverConfigRequiredTitle = Local Server 설정
+zotseek-serverConfigRequiredMessage =
+    Local Server를 선택했습니다. 설정을 마칠 때까지 색인과 의미 검색을 사용할 수 없습니다. 키워드 검색은 계속 사용할 수 있습니다.
 
     { $guidance }
-zotseek-serverConfigMissingEntry = 템플릿의 “model” 필드를 완전한 Local Server 모델 객체 하나로 설정하세요.
+
+    설정 파일: { $path }
+zotseek-serverConfigMissingEntry = 설정 파일의 model 필드를 입력하고 저장한 뒤 Zotero를 다시 시작하세요.
 zotseek-serverConfigInvalidEntry = 템플릿에 구성 오류가 { $errors }개 있습니다. 템플릿의 예시를 사용하여 모델 ID, 루프백 서비스 URL, 벡터 차원, 토큰 예산 및 쿼리/문서 접두사를 완성하세요.
 zotseek-serverConfigOpenLocation = 파일 위치 열기
     .label = 파일 위치 열기
@@ -361,9 +376,11 @@ zotseek-similar-searchFailed = 검색 실패: { $error }
 zotseek-indexing-title = ZotSeek 색인 작업
 zotseek-indexing-clearTitle = ZotSeek 색인 지우기
 zotseek-indexing-clearConfirmTitle = ZotSeek 색인 지우기
-zotseek-indexing-clearConfirmMsg = 저장된 모든 임베딩을 삭제합니다. 라이브러리를 다시 색인해야 합니다.
+zotseek-indexing-clearConfirmMsg =
+    · 모든 라이브러리와 모델의 ZotSeek 색인을 비웁니다.
+    ZotSeek 검색을 다시 사용하려면 라이브러리를 다시 색인해야 합니다.
 
-    계속하시겠습니까?
+    Zotero 문헌, PDF, 노트와 OCR 캐시는 유지됩니다.
 zotseek-indexing-clearConfirmButton = 색인 지우기
 zotseek-indexing-initStorage = 저장 공간 초기화 중…
 zotseek-indexing-deletingAll = 모든 임베딩 삭제 중…
@@ -376,31 +393,33 @@ zotseek-indexing-rebuildConfirmTitle = ZotSeek 색인 재구성
 zotseek-indexing-rebuildConfirmMsg = 개인 및 그룹의 모든 라이브러리에서 현재 모델의 색인을 먼저 지운 뒤 { $scope }의 항목 약 { $count }개를 다시 색인합니다. 다른 모델의 색인은 유지됩니다.
 zotseek-indexing-rebuildOcrNotice = 전문 모드로 다시 색인할 때 기본적으로 PDF 파일을 읽습니다. 수동으로 제공한 OCR 캐시에서 읽었던 텍스트는 캐시와 백업이 남아 있어도 ZotSeek 검색 결과에서 사라질 수 있습니다.
 zotseek-indexing-rebuildConfirmButton = 색인 재구성
-zotseek-indexing-strategyUpdateTitle = 색인 분할 방식이 업데이트됨
-zotseek-indexing-strategyUpdateMessage = { $scope }에서 항목 { $count }개의 색인을 업데이트할 수 있습니다. 각 항목의 업데이트가 성공한 뒤 기존 색인을 교체합니다. 기존 색인은 계속 검색할 수 있습니다.
+zotseek-indexing-strategyUpdateTitle = ZotSeek · 색인 분할 방식 업데이트
+zotseek-indexing-strategyUpdateMessage = { $scope }의 항목 { $count }개가 이전 분할 방식을 사용하며 색인을 업데이트할 수 있습니다.
 zotseek-indexing-strategyUpdateButton = 색인 업데이트
-zotseek-indexing-strategyUpdateCloud = 텍스트는 설정된 클라우드 제공업체로 전송되며 요금이 부과될 수 있습니다.
-zotseek-indexing-strategyUpdateResult = 항목 { $updated }개를 업데이트했습니다. 이전 색인 { $remaining }개를 유지했습니다.
-zotseek-indexing-strategyUpdateUnavailable = 선택 범위에서 업데이트 대상으로 확인된 항목이 없습니다. 이전 색인은 계속 검색할 수 있습니다.
-zotseek-indexing-strategyUpdateBlocked = 이전 색인은 설정의 ‘색인 확인 및 업데이트’에서 업데이트할 수 있습니다.
+zotseek-indexing-strategyUpdateCloud = 업데이트할 때 해당 색인 텍스트를 { $provider }에 전송합니다. 요금이 발생할 수 있습니다.
+zotseek-indexing-strategyUpdateResult = { $processed }개 처리, 색인 { $updated }개 업데이트, 이전 색인 { $kept }개 유지.
+zotseek-indexing-strategyUpdateUnavailable = 현재 범위에서 업데이트할 수 있는 이전 색인을 찾지 못했습니다.
+zotseek-indexing-strategyUpdateBlocked =
+    · 처리할 이전 색인이 있습니다
+    색인 작업이 진행 중입니다. 나중에 다시 시도하세요.
 zotseek-indexing-rebuildingTitle = ZotSeek 색인 재구성 중
 zotseek-indexing-clearingExisting = 기존 색인 지우는 중…
 zotseek-indexing-existingCleared = ✓ 현재 모델의 색인을 지웠습니다
 zotseek-indexing-loading = 로드 중…
-zotseek-indexing-alreadyInProgress = 색인 작업이 이미 진행 중입니다…
+zotseek-indexing-alreadyInProgress = 색인 작업이 진행 중입니다. 작업이 끝난 뒤 다시 시도하세요.
 zotseek-indexing-selectItems = 색인할 항목을 선택하세요.
 zotseek-indexing-selectCollection = 먼저 컬렉션을 선택하세요.
 
     (왼쪽 사이드바에서 컬렉션을 클릭)
-zotseek-indexing-emptyCollection = 컬렉션 “{ $name }”에 색인할 항목이 없습니다.
-zotseek-indexing-emptyCollections = 선택한 컬렉션 { $count }개에 색인할 항목이 없습니다.
+zotseek-indexing-emptyCollection = ‘{ $name }’ 컬렉션에 문헌이 없습니다.
+zotseek-indexing-emptyCollections = 선택한 컬렉션 { $count }개에 문헌이 없습니다.
 zotseek-indexing-updateTitle = ZotSeek - 색인 확인 및 업데이트
 zotseek-indexing-updateConfirmMsg = { $scope }의 색인을 확인하고 업데이트하시겠습니까? ZotSeek는 누락된 항목을 추가하고 메타데이터, 노트 또는 색인 설정이 변경된 항목을 업데이트합니다. 변경되지 않은 항목은 건너뛰며 Zotero에서 삭제되었거나 색인 규칙에서 제외된 항목의 레코드를 제거합니다. 색인 설정 변경으로 현재 설정을 사용해 기존 항목을 다시 계산할 수 있습니다.
-zotseek-indexing-updateConfirmButton = 확인 및 업데이트
+zotseek-indexing-updateConfirmButton = 색인 확인 및 업데이트
 zotseek-indexing-confirmCancel = 취소
 zotseek-indexing-scopeUser = 개인 라이브러리
 zotseek-indexing-scopeAll = 모든 라이브러리 (개인 + 그룹)
-zotseek-indexing-configChangeTitle = ZotSeek - 색인 설정 변경
+zotseek-indexing-configChangeTitle = ZotSeek · 색인 설정이 변경됨
 zotseek-indexing-configChangeMessage =
     { $scope }에서 이미 색인된 항목 { $affected }개의 설정 기록을 업데이트해야 합니다.
     { $rebuildRequired ->
@@ -411,12 +430,17 @@ zotseek-indexing-configChangeMessage =
 zotseek-indexing-configChangeLater = 나중에
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
-zotseek-resume-title = ZotSeek - 색인 재개
-zotseek-resume-message = 이전 색인 작업이 중단되었습니다. ZotSeek는 { $scope }의 항목 { $count }개를 다시 확인하고 완료되지 않았거나 실패한 업데이트를 재개합니다. 최신 상태인 항목은 건너뜁니다. 취소하면 이번 시작 시 자동 색인 유지 관리도 건너뜁니다. 지금 재개하시겠습니까?
-zotseek-resume-confirm = 색인 재개
+zotseek-resume-title = ZotSeek · 색인 다시 시작
+zotseek-resume-message =
+    · 이전 색인 작업이 중단되었습니다.
+
+    ‘색인 계속’을 누르면 { $scope }의 항목 { $count }개를 확인한 뒤 미완료 또는 업데이트가 필요한 것만 처리합니다.
+
+    ‘나중에’를 누르거나 창을 닫으면 Zotero를 다음에 시작할 때 다시 묻습니다.
+zotseek-resume-confirm = 색인 계속
 zotseek-resume-scopeLibrary = 라이브러리
 zotseek-resume-scopeUserLibrary = 개인 라이브러리
-zotseek-resume-scopeCollection = “{ $name }” 컬렉션
+zotseek-resume-scopeCollection = ‘{ $name }’ 컬렉션
 zotseek-resume-scopeCollections = 선택한 컬렉션 { $count }개
 zotseek-resume-scopeItems = 선택 항목 범위
 zotseek-indexing-noItemsSelected = 선택한 항목이 없습니다
@@ -482,7 +506,7 @@ zotseek-export-ok =
 zotseek-export-cancel =
     .label = 취소
 zotseek-export-itemcountSimple = 항목 { $count }개 → { $destination }
-zotseek-export-itemcountFiltered = 전체 { $total }개 중 { $kept }개 → { $destination } ({ $reasons })
+zotseek-export-itemcountFiltered = 전체 { $total }개 중 { $kept }개를 ‘{ $destination }’에 저장합니다. 건너뛴 이유: { $reasons }.
 zotseek-export-reasonOtherLibrary = 다른 라이브러리에 { $count }개
 zotseek-export-reasonDeleted = 삭제됨 { $count }개
 zotseek-export-itemcountEmpty = 추가할 항목이 없습니다.
@@ -558,22 +582,25 @@ zotseek-pref-brief-status-failed = 브리프 생성 실패: { $error }
 zotseek-pref-brief-settings-saved = 브리프 설정이 저장되었습니다.
 zotseek-pref-brief-cancelling = 브리프 생성을 취소하는 중…
 zotseek-pref-brief-consent-title = 문헌 브리프 생성을 허용하시겠습니까?
-zotseek-pref-brief-test-consent-title = 문헌 브리프 연결을 테스트할까요?
-zotseek-pref-brief-test-consent-message = 이 테스트는 고정된 테스트 텍스트만 { $provider }에 전송하며 소액의 API 요금이 발생할 수 있습니다. 논문, 노트 또는 파일 경로는 전송하지 않습니다. 계속할까요?
+zotseek-pref-brief-test-consent-title = ZotSeek · 문헌 브리프 연결 테스트
+zotseek-pref-brief-test-consent-message = { $provider }에 고정된 테스트 문구만 보냅니다. 소액의 API 요금이 발생할 수 있습니다.
 zotseek-pref-brief-consent-message = 브리프를 생성하기 위해 ZotSeek가 논문의 제목, 초록, PDF 페이지 텍스트를 { $provider }으로 전송합니다. 프롬프트 템플릿을 만들 때는 두 템플릿과 양식 응답을 전송합니다. BYOK 계정에 요금이 발생할 수 있으며 연결 테스트에도 소액의 요금이 발생할 수 있습니다. 계속하시겠습니까?
 zotseek-pref-brief-testing = 연결 테스트 중…
 zotseek-pref-brief-test-failed = 연결 테스트 실패: { $error }
 zotseek-pref-brief-connection-required = 브리프를 생성하기 전에 연결을 확인하세요.
 zotseek-pref-brief-import-failed = 프롬프트 가져오기 실패: { $error }
-zotseek-pref-brief-reset-title = 기본 제공 프롬프트를 복원하시겠습니까?
-zotseek-pref-brief-reset-message = 사용자 지정 프롬프트가 기본 제공 프롬프트로 대체됩니다. 계속하시겠습니까?
+zotseek-pref-brief-reset-title = ZotSeek · 내장 프롬프트 복원
+zotseek-pref-brief-reset-message =
+    일반 논문과 리뷰·이론 논문에 사용하는 두 프롬프트를 모두 내장 버전으로 되돌립니다.
+
+    가져온 원본과 다운로드한 파일은 유지됩니다.
 zotseek-pref-brief-reset-done = 기본 제공 프롬프트가 복원되었습니다.
 
 ## Literature brief menu and runtime status
 
 zotseek-menu-generateBrief = 문헌 브리프 생성
 zotseek-brief-disabled = 문헌 브리프가 비활성화되어 있습니다.
-zotseek-brief-busy = 다른 문헌 브리프 작업이 이미 실행 중입니다.
+zotseek-brief-busy = 문헌 브리프 작업이 진행 중입니다. 작업이 끝난 뒤 다시 시도하세요.
 zotseek-brief-connection-required = 생성하기 전에 문헌 브리프 연결을 확인하세요.
 zotseek-brief-start-failed = 문헌 브리프 생성을 시작하지 못했습니다: { $error }
 zotseek-brief-cancelling = 문헌 브리프 생성을 취소하는 중…
@@ -585,29 +612,29 @@ zotseek-brief-progress-active = 처리 중: { $title }
 zotseek-brief-progress-latest = { $title }: { $status }
 zotseek-brief-progress-latest-with-reason = { $title }: { $status } ({ $reason })
 zotseek-brief-progress-complete = 문헌 브리프 작업이 완료되었습니다.
-zotseek-brief-summary-title = 문헌 브리프 결과
-zotseek-brief-summary-message = 성공: { $success } · 실패: { $failed } · 건너뜀: { $skipped } · 취소됨: { $cancelled }
+zotseek-brief-summary-title = ZotSeek · 문헌 브리프 결과
+zotseek-brief-summary-message = 생성 { $success }편, 실패 { $failed }편, 건너뜀 { $skipped }편.
 zotseek-brief-usage-heading = 제공자가 보고한 Token 사용량:
-zotseek-brief-usage-input = 입력: { $tokens }
-zotseek-brief-usage-output = 출력: { $tokens }
-zotseek-brief-usage-reasoning = 추론: { $tokens }(별도 표시하며 다시 합산하지 않음)
-zotseek-brief-usage-total = 합계: { $tokens }
+zotseek-brief-usage-input = 입력 { $tokens }
+zotseek-brief-usage-output = 출력 { $tokens }
+zotseek-brief-usage-reasoning = 추론 { $tokens } (별도)
+zotseek-brief-usage-total = 제공업체가 보고한 총 사용량: { $tokens } 토큰.
 zotseek-brief-usage-total-unavailable = 합계: 제공자가 사용 가능한 값을 반환하지 않음
 zotseek-brief-usage-requests = 사용량 반환: { $reported } / { $total } 요청
-zotseek-brief-usage-incomplete = 추가로 { $count }개 요청에서 사용량이 반환되지 않았습니다. 수치는 불완전할 수 있으며 최종 청구서와 같지 않습니다.
+zotseek-brief-usage-incomplete = 전체 요청 { $total }건 중 사용량이 반환된 { $reported }건만 집계했습니다.
 zotseek-brief-status-success = 성공
 zotseek-brief-status-failed = 실패
 zotseek-brief-status-skipped = 건너뜀
 zotseek-brief-status-cancelled = 취소됨
 zotseek-brief-skip-reason-insufficient-text = 추출 가능한 PDF 텍스트 없음
-zotseek-brief-skip-reason-existing-note = 하위 노트가 이미 있음
+zotseek-brief-skip-reason-existing-note = ZotSeek 브리프가 이미 있음
 zotseek-brief-skip-reason-no-main-pdf = 기본 PDF 없음
 zotseek-brief-select-one = 일반 논문 또는 PDF 첨부 파일 하나를 선택하세요.
 zotseek-brief-invalid-selection = 선택한 항목은 유효한 논문 또는 PDF 첨부 파일이 아닙니다.
-zotseek-brief-existing-note-title = 기존 브리프 노트
-zotseek-brief-existing-note-message = 이 논문에는 하위 노트가 이미 있습니다. 문헌 브리프 노트를 하나 더 만들까요?
+zotseek-brief-existing-note-title = 기존 하위 노트
+zotseek-brief-existing-note-message = 이 문헌에 이미 노트가 있습니다. 별도의 브리프 노트를 만들까요?
 zotseek-brief-select-collection = 먼저 컬렉션을 선택하세요.
-zotseek-brief-no-eligible = 선택한 컬렉션에서 대상 논문을 찾지 못했습니다.
+zotseek-brief-no-eligible = 선택한 컬렉션에 브리프를 생성할 수 있는 문헌이 없습니다. 문헌을 추가하거나 다른 컬렉션을 선택하세요.
 zotseek-brief-preparation-changed = 준비 중 제공자, 모델 또는 출력 제한이 변경되었습니다. 생성을 다시 시작하고 다시 확인하세요.
 zotseek-brief-generation-confirm-title = 전송 및 문헌 브리프 생성을 확인할까요?
 zotseek-brief-generation-confirm-message = { $count }개 논문의 브리프를 생성하고 제목, 초록 및 PDF 페이지 텍스트를 { $provider }(모델: { $model })에 전송합니다. 예상 입력: 약 { $inputTokens } tokens, 요청당 출력 한도: { $outputTokens } tokens, 예상 최소 요청 수: { $requests }회. 예상치는 참고용입니다. BYOK 계정에 요금이 발생할 수 있으며 최종 사용량과 청구는 제공자 정보를 따릅니다. 계속할까요?
@@ -682,3 +709,227 @@ zotseek-brief-skip-reason-garbled-text = PDF text is too garbled to understand r
 zotseek-pref-brief-model-needs-test = connection test required
 zotseek-brief-wizard-service-restored = The current provider and model passed the test. Your existing prompts remain active and brief setup is ready.
 zotseek-brief-wizard-setup-damaged = The existing prompt setup needs repair. Choose the built-in prompts or create a new pair to continue.
+
+zotseek-pref-cloudRemoveApiKeyButton = API 키 삭제
+
+zotseek-pref-cloudReplaceApiKeyTitle = ZotSeek · 클라우드 API 키 교체
+
+zotseek-pref-cloudReplaceApiKeyMessage = { $provider }의 새 API 키를 붙여 넣으세요. Zotero의 자격 증명 저장소에 암호화하여 저장합니다.
+
+zotseek-pref-cloudReplaceApiKeyStopsBrief = 키를 교체하면 진행 중인 브리프 작업이 중단됩니다.
+
+zotseek-pref-cloudConsentCustomTitle = ZotSeek · 사용자 지정 클라우드 모델 사용
+
+zotseek-pref-cloudConsentNewEndpointTitle = ZotSeek · 새 클라우드 주소 확인
+
+zotseek-pref-cloudConsentNewEndpointMessage =
+    서비스 주소가 변경되었습니다. 계속하면 ZotSeek가 API 키, 색인 텍스트와 의미 또는 혼합 검색어를 새 주소로 전송합니다.
+
+    { $endpoint }
+
+    ZotSeek는 서비스가 데이터를 처리하는 방식을 확인할 수 없습니다. 연결 테스트에는 고정 문구만 사용하며 제공업체에서 요금을 청구할 수 있습니다.
+
+zotseek-pref-cloudConsentContinue = 동의하고 계속
+
+zotseek-indexing-cloudCostTitle = ZotSeek · 클라우드 색인 비용 안내
+
+zotseek-indexing-cloudCostMessage = 새 벡터 계산이 필요하면 ZotSeek가 해당 색인 텍스트를 { $provider }에 전송합니다. 요금이 발생할 수 있습니다.
+
+zotseek-indexing-cloudCostContinue = 업데이트 계속
+
+zotseek-search-serverNeedsConfiguration = Local Server가 설정되지 않았습니다. ‘설정 → 모델’에서 설정하거나 키워드 전용 검색으로 전환하세요.
+
+zotseek-search-cloudUnavailable = 검색에 실패했습니다. 클라우드 서비스를 일시적으로 사용할 수 없습니다. 나중에 다시 시도하세요.
+
+zotseek-search-cloudCredentialError = 검색에 실패했습니다. ZotSeek 설정에서 클라우드 API 키와 권한을 확인하세요.
+
+zotseek-search-failedTryAgain = 검색에 실패했습니다. 다시 시도하세요.
+
+zotseek-search-located = 라이브러리에서 항목 { $found }개를 찾았습니다.
+
+zotseek-search-locatedWithMissing = 라이브러리에서 항목 { $found }개를 찾았으며 { $missing }개는 찾지 못했습니다.
+
+zotseek-export-statusReasons = 건너뛴 항목: { $reasons }.
+
+zotseek-indexing-collectionReadFailed = ‘{ $name }’ 컬렉션을 읽을 수 없습니다. 나중에 다시 시도하세요.
+
+zotseek-indexing-collectionsReadFailed = 선택한 컬렉션 { $count }개를 읽을 수 없습니다. 나중에 다시 시도하세요.
+
+zotseek-indexing-scopeCollection = ‘{ $name }’ 컬렉션
+
+zotseek-indexing-configChangeChunkReason = · 청크 수 제한이 높아졌습니다
+
+zotseek-indexing-configChangeReason = · 색인 설정이 변경되었습니다
+
+zotseek-indexing-configChangeMixed = { $scope }에서 항목 { $rebuild }개를 다시 처리해야 하며 { $reuse }개는 기존 색인을 사용할 수 있습니다.
+
+zotseek-indexing-configChangeReprocess = { $scope }에서 항목 { $rebuild }개를 다시 처리해야 합니다.
+
+zotseek-indexing-configChangeReuse = { $scope }에서 항목 { $reuse }개는 다시 처리할 필요 없이 기존 색인을 사용할 수 있습니다.
+
+zotseek-indexing-configChangeFollowup = ‘색인 확인 및 업데이트’를 누르면 새 항목을 색인하고 삭제되거나 제외된 항목의 색인 기록도 제거합니다.
+
+zotseek-indexing-strategyUpdateSelected = 선택한 항목 중 { $count }개가 이전 분할 방식을 사용하며 업데이트할 수 있습니다.
+
+zotseek-indexing-strategyUpdatePreserve = ZotSeek는 항목을 하나씩 처리하고 성공한 뒤에만 이전 색인을 바꿉니다. 그전까지 기존 색인에서 검색할 수 있습니다. PDF 텍스트가 없으면 이전 색인을 유지합니다.
+
+zotseek-indexing-resultChecked = 항목 { $count }개 확인
+
+zotseek-indexing-resultNew = 새로 색인: { $count }개
+
+zotseek-indexing-resultUpdated = 기존 색인 업데이트: { $count }개
+
+zotseek-indexing-resultRemoved = 색인 기록 제거: { $count }개
+
+zotseek-indexing-resultFailed = 처리 실패: { $count }개
+
+zotseek-indexing-resultExcludedBooks = 현재 설정에 따라 도서 { $count }권이 제외되었습니다.
+
+zotseek-indexing-truncationAdvice = 더 많은 내용을 포함하려면 청크 수 제한을 높이고 색인을 업데이트하세요.
+
+zotseek-indexing-incompleteTitle = 항목 { $count }개의 색인이 미완료 상태입니다
+
+zotseek-indexing-reasonSeparator = { ", " }
+
+zotseek-indexing-failureCount = { $reason }: { $count }개
+
+zotseek-indexing-failure-no-text = 사용할 수 있는 텍스트 없음
+
+zotseek-indexing-failure-embedding = 벡터 계산 실패
+
+zotseek-indexing-failure-storage = 색인 저장 실패
+
+zotseek-indexing-failure-preserved = 이전 색인 유지
+
+zotseek-indexing-failure-other = 색인 미완료
+
+zotseek-pref-indexActivity =
+    .label = 활동 기록
+
+zotseek-indexing-activityTitle = ZotSeek · 활동 기록
+
+zotseek-indexing-activityOpenTask = 기록 보기
+
+zotseek-indexing-activityEmpty = 최근 색인 작업이 없습니다.
+
+zotseek-indexing-activityReadError = 활동 기록을 열 수 없습니다.
+
+zotseek-indexing-activitySaved = 색인 저장 또는 업데이트
+
+zotseek-indexing-activityInterrupted = 색인 작업이 중단되었습니다.
+
+zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
+
+zotseek-indexing-activityCounts = 확인 { $checked }개, 저장 또는 업데이트 { $saved }개, 실패 { $failed }개, 제거 { $removed }개.
+
+zotseek-indexing-activityKind-update = 색인 업데이트
+
+zotseek-indexing-activityKind-rebuild = 색인 재구축
+
+zotseek-indexing-activityKind-startup = 시작 시 색인 확인
+
+zotseek-indexing-activityKind-strategy = 색인 분할 방식 업데이트
+
+zotseek-indexing-removeConfirmTitle = ZotSeek 색인 제거
+
+zotseek-indexing-removeConfirmButton = 색인 제거
+
+zotseek-indexing-removeConfirmMessage = 선택한 항목 { $selected }개 중 { $indexed }개가 색인되어 있습니다. 해당 { $indexed }개 항목의 ZotSeek 색인을 모든 모델에서 제거합니다.
+
+zotseek-indexing-removeResult = 색인 제거: { $count }개
+
+zotseek-indexing-removeNotIndexed = 기존 색인 없음: { $count }개
+
+zotseek-pref-purgeOrphansTitle = 고아 색인 정리
+
+zotseek-pref-purgeOrphansConfirm = 정리
+
+zotseek-pref-purgeOrphansMessage = 연결된 문헌을 찾을 수 없는 ZotSeek 색인 기록 { $count }개를 영구 삭제합니다.
+
+zotseek-pref-purgeOrphansResult = 고아 색인 기록 { $count }개를 정리했습니다.
+
+zotseek-pref-purgeOrphansError = 고아 색인 기록을 정리할 수 없습니다.
+
+zotseek-pref-compactionError = 데이터베이스를 압축할 수 없습니다. 나중에 다시 시도하세요.
+
+zotseek-pref-compactionResult = { $before } MB에서 { $after } MB로 압축하여 { $saved } MB를 확보했습니다.
+
+zotseek-pref-modelBuildCloudTitle = ZotSeek · 클라우드 모델 색인 만들기
+
+zotseek-pref-modelBuildLocalTitle = ZotSeek · 로컬 모델 색인 만들기
+
+zotseek-pref-modelFillCloudTitle = ZotSeek · 클라우드 모델 색인 채우기
+
+zotseek-pref-modelFillLocalTitle = ZotSeek · 로컬 모델 색인 채우기
+
+zotseek-pref-modelBuildCloud = 클라우드로 색인 만들기
+
+zotseek-pref-modelBuildLocal = 색인 만들기
+
+zotseek-pref-modelFillCloud = 클라우드로 색인 채우기
+
+zotseek-pref-modelFillLocal = 색인 채우기
+
+zotseek-pref-modelBuildLater = 지금 만들지 않음
+
+zotseek-pref-modelFillLater = 지금 채우지 않음
+
+zotseek-pref-modelCoveragePreserve = 새 모델로 전환했습니다. 이전 모델의 색인은 유지됩니다.
+
+zotseek-pref-modelCoverageEmpty = 색인된 문헌 { $total }편 중 새 모델로 색인된 문헌이 없습니다.
+
+zotseek-pref-modelCoveragePartial = 색인된 문헌 { $total }편 중 { $missing }편에 새 모델의 색인이 없습니다.
+
+zotseek-pref-modelCoverageBuild = ZotSeek가 설정에 맞는 문헌의 색인을 백그라운드에서 만듭니다.
+
+zotseek-pref-modelCoverageFill = ZotSeek가 설정에 맞는 문헌의 누락된 색인을 백그라운드에서 채웁니다.
+
+zotseek-pref-modelCoverageCloud = 필요한 색인 텍스트를 백그라운드에서 { $provider }에 전송합니다. 요금이 발생할 수 있습니다.
+
+zotseek-pref-modelCoverageStartError = 색인을 시작할 수 없습니다. ZotSeek 설정을 다시 열고 시도하세요.
+
+zotseek-pref-removeModel = 모델 제거
+
+zotseek-pref-removeModelMessage =
+    { $model } 모델을 제거하면 다음 항목이 삭제됩니다.
+
+    · 다운로드된 모델 파일
+    · 모든 라이브러리에서 이 모델로 만든 ZotSeek 색인
+
+zotseek-indexing-similarUnindexedTitle = ZotSeek · 색인되지 않은 항목
+
+zotseek-indexing-similarUnindexedMessage =
+    ‘{ $title }’은 현재 모델로 색인되지 않았습니다.
+
+    이 문헌을 색인한 뒤 유사한 문헌을 찾습니다.
+
+zotseek-indexing-similarIndexNow = 지금 색인
+
+zotseek-indexing-similarCloud = 벡터 계산에 필요한 텍스트를 { $provider }에 전송합니다. 요금이 발생할 수 있습니다.
+
+zotseek-brief-existing-note-continue = 계속
+
+zotseek-brief-generation-confirm-count = 문헌 { $count }편의 브리프를 생성합니다.
+
+zotseek-brief-generation-confirm-with-notes = 문헌 { $count }편의 브리프를 생성합니다. 이 중 { $notes }편에는 일반 독서 노트가 있습니다.
+
+zotseek-brief-generation-confirm-details =
+    제목, 초록, PDF 페이지 텍스트를 { $provider }(모델: { $model })에 전송합니다. 예상 입력 약 { $inputTokens } 토큰, 요청당 최대 출력 { $outputTokens } 토큰, 예상 요청 최소 { $requests }회입니다.
+
+    개인 API 계정에 요금이 발생할 수 있습니다. 실제 요금은 제공업체 청구서를 확인하세요.
+
+zotseek-pref-brief-test-confirm = 테스트 시작
+
+zotseek-pref-brief-reset-confirm = 내장 프롬프트 복원
+
+zotseek-brief-summary-with-cancelled = 생성 { $success }편, 실패 { $failed }편, 건너뜀 { $skipped }편, 취소 { $cancelled }편.
+
+zotseek-brief-usage-detail-line = { $details }.
+
+zotseek-brief-usage-none = 제공업체가 토큰 사용량을 반환하지 않았습니다. 비용은 제공업체 청구서를 확인하세요.
+
+zotseek-brief-cannot-start-title = ZotSeek · 문헌 브리프 생성
+
+zotseek-pref-cloudApiKeyAccept = 확인
+
+zotseek-pref-cloudEndpointApprovalRequired = 먼저 ZotSeek 설정에서 현재 클라우드 서비스 URL을 확인하세요.

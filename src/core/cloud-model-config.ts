@@ -368,6 +368,7 @@ const VERIFIED_PREF = 'zotseek.cloud.connectionVerified';
 const VERIFIED_CONTRACT_PREF = 'zotseek.cloud.connectionVerifiedContract';
 const AUTO_INDEX_PREF = 'zotseek.cloud.autoIndex';
 const CONSENT_VERSION_PREF = 'zotseek.cloud.consentVersion';
+const CONSENT_ENDPOINT_PREF = 'zotseek.cloud.consentEndpoint.custom-openai-compatible';
 
 function providerStatePref(base: string, provider: CloudProviderId): string {
   return `${base}.${provider}`;
@@ -914,9 +915,27 @@ export function setCloudConnectionVerified(
   );
 }
 
-export function hasCurrentCloudConsent(provider: CloudProviderId = getCloudProvider()): boolean {
+export function getAuthorizedCustomEmbeddingEndpoint(): string | null {
+  try {
+    const value = Zotero.Prefs.get(CONSENT_ENDPOINT_PREF, true);
+    return typeof value === 'string' && value ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function hasCurrentCloudConsent(
+  provider: CloudProviderId = getCloudProvider(),
+  settings?: CloudModelSettings,
+): boolean {
   try {
     const perProvider = Zotero.Prefs.get(providerStatePref(CONSENT_VERSION_PREF, provider), true);
+    if (provider === 'custom-openai-compatible') {
+      const custom = settings ?? getStoredCustomProviderSettings();
+      return perProvider === CLOUD_CONSENT_VERSION
+        && custom.provider === provider
+        && getAuthorizedCustomEmbeddingEndpoint() === customEmbeddingEndpoint(custom.customBaseUrl);
+    }
     if (typeof perProvider === 'number') return perProvider === CLOUD_CONSENT_VERSION;
     if (provider !== CLOUD_PROVIDER_ID) return false;
     return Zotero.Prefs.get(CONSENT_VERSION_PREF, true) === CLOUD_CONSENT_VERSION;
@@ -925,7 +944,15 @@ export function hasCurrentCloudConsent(provider: CloudProviderId = getCloudProvi
   }
 }
 
-export function recordCurrentCloudConsent(provider: CloudProviderId = getCloudProvider()): void {
+export function recordCurrentCloudConsent(
+  provider: CloudProviderId = getCloudProvider(),
+  settings?: CloudModelSettings,
+): void {
+  if (provider === 'custom-openai-compatible') {
+    const custom = settings ?? getStoredCustomProviderSettings();
+    if (custom.provider !== provider) throw new Error('Cloud disclosure destination changed.');
+    Zotero.Prefs.set(CONSENT_ENDPOINT_PREF, customEmbeddingEndpoint(custom.customBaseUrl), true);
+  }
   Zotero.Prefs.set(providerStatePref(CONSENT_VERSION_PREF, provider), CLOUD_CONSENT_VERSION, true);
 }
 

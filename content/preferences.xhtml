@@ -190,6 +190,8 @@
               data-l10n-id="zotseek-pref-updateIndex"
               style="font-weight: 600;" />
       <html:span data-l10n-id="zotseek-pref-recommended" style="margin-left: 8px; color: var(--zotseek-green); font-size: 11px; font-weight: 500;">✓ Recommended</html:span>
+      <spacer flex="1"/>
+      <button id="zotseek-index-activity-button" data-l10n-id="zotseek-pref-indexActivity"/>
     </hbox>
     <html:p data-l10n-id="zotseek-pref-updateIndexDesc" style="color: var(--zotseek-text-secondary); font-size: 11px; margin: 6px 0 0 0;">
       Add missing items, update items whose metadata, notes, or indexing settings changed, skip unchanged items, and remove records for items deleted from Zotero or now excluded by indexing rules. Changes to indexing settings may recompute existing items.
@@ -374,9 +376,7 @@
   <html:p id="zotseek-indexmode-warning-description" style="color: var(--zotseek-text-primary); margin: 8px 0 4px 0;">
     Your index was built with a different mode than the current setting.
   </html:p>
-  <html:p data-l10n-id="zotseek-pref-indexModeMismatchAction" style="color: var(--zotseek-text-secondary); margin: 4px 0;">
-    Click "Rebuild Index" below to apply your new indexing mode setting.
-  </html:p>
+  <html:p id="zotseek-indexmode-warning-action" style="color: var(--zotseek-text-secondary); margin: 4px 0;"/>
 </html:div>
 
 <!-- Indexing Mode - Radio Style Cards -->

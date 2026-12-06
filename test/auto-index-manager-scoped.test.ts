@@ -112,7 +112,7 @@ describe('scoped index reconciliation', () => {
       setStartupFingerprint: async (fingerprint: StartupFingerprint) => fingerprints.set(fingerprint.itemKey, fingerprint),
     });
     const before = await (autoIndexManager as any).inspectStartupConfigChanges(items);
-    assert.deepEqual(before, { affected: 6, rebuildRequired: 4, checked: 8 });
+    assert.deepEqual(before, { affected: 6, rebuildRequired: 4, checked: 8, reason: 'configuration-changed' });
 
     const original = textExtractor.extractChunksFromItem;
     textExtractor.extractChunksFromItem = async () => null;

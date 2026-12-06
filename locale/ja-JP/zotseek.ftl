@@ -39,11 +39,24 @@ zotseek-pref-cloudInvalidConfig = Invalid Cloud configuration: { $error }
 zotseek-pref-cloudSecureStorageError = Secure credential storage failed: { $error }
 zotseek-pref-cloudApiKeyPromptTitle = Set Cloud API Key
 zotseek-pref-cloudApiKeyPromptMessage = Paste your { $provider } API Key. It will be encrypted using Zotero secure credential storage and will not be written to preferences, configuration files, or logs.
-zotseek-pref-cloudRemoveApiKeyTitle = Remove Cloud API Key
-zotseek-pref-cloudRemoveApiKeyMessage = Remove the saved Cloud API Key? If Cloud is active, ZotSeek will switch back to the built-in E5 model.
-zotseek-pref-cloudConsentTitle = Send embedding content to a Cloud provider?
-zotseek-pref-cloudConsentMessage = When Cloud is selected, ZotSeek sends content included by the current indexing mode and every semantic or Hybrid query to { $provider }. You must provide your own API Key (BYOK). The provider may charge your account; all fees are paid only to the provider. ZotSeek does not charge, receive a share, or participate in billing. A connection test sends fixed probe text and may also incur a very small provider charge. Continue?
-zotseek-pref-cloudConsentCustomMessage = You selected a custom OpenAI-compatible provider. ZotSeek will send your API Key, the content included by the current indexing mode, and every semantic or Hybrid query to the endpoint you configured. ZotSeek cannot verify how that service stores or uses your data. You are responsible for the endpoint, model, and dimensions you configured. Continue?
+zotseek-pref-cloudRemoveApiKeyTitle = ZotSeek · クラウド API キーを削除
+zotseek-pref-cloudRemoveApiKeyMessage =
+    このコンピューターに保存したクラウド API キーを削除します。
+
+    クラウドモデルを使用中の場合のみ、内蔵の E5 に切り替わります。既存のクラウドインデックスは保持されます。
+
+    進行中の文献ブリーフ作成は中止されます。
+zotseek-pref-cloudConsentTitle = ZotSeek · クラウドモデルを有効化
+zotseek-pref-cloudConsentMessage =
+    ZotSeek は、インデックス用テキストとセマンティック・ハイブリッド検索のクエリを { $provider } に送信します。
+
+    ご自身の API キーが必要です。料金は { $provider } によって請求される場合があります。ZotSeek は料金を請求しません。接続テストは固定テキストのみを送り、少額の料金が発生する場合があります。
+zotseek-pref-cloudConsentCustomMessage =
+    ZotSeek は API キー、インデックス用テキスト、セマンティック・ハイブリッド検索のクエリを次の URL に送信します。
+
+    { $endpoint }
+
+    ZotSeek はサービスのデータ処理を確認できません。接続テストは固定テキストのみを使用し、料金が発生する場合があります。
 zotseek-pref-cloudRegion = Bailian Region
 zotseek-pref-cloudRegionCn = Mainland China
 zotseek-pref-cloudRegionIntl = International
@@ -84,8 +97,8 @@ zotseek-pref-autoCompact =
     .label = Zoteroがアイドル状態のとき自動的に圧縮
 zotseek-pref-autoCompactDesc = Zotero 10以降が必要です。回収できる空き容量が十分で、インデックス作成中でない場合のみ実行します。
 zotseek-pref-indexModeMismatch = インデックスモードの不一致
-zotseek-pref-indexModeMismatchDesc = インデックスは{ $indexedMode }モードで作成されていますが、現在の設定は{ $currentMode }です。
-zotseek-pref-indexModeMismatchAction = 新しいモードを適用するには、下の「インデックスを確認して更新」をクリックしてください。ZotSeek は互換性のあるベクトルを再利用し、不足分だけを計算します。「インデックスを再構築」も引き続き選択できます。
+zotseek-pref-indexModeMismatchDesc = 既存のインデックスは「{ $indexedMode }」で作成されました。現在の設定は「{ $currentMode }」です。
+zotseek-pref-indexModeMismatchAction = 下の「インデックスを確認して更新」を押して、{ $currentMode }モードで既存のインデックスを更新します。
 zotseek-pref-indexingMode = インデックスモード
 zotseek-pref-abstractOnly = 要旨のみ
 zotseek-pref-abstractOnlyMenu =
@@ -141,8 +154,11 @@ zotseek-pref-modelStatusBundled = 組み込み
 zotseek-pref-modelStatusInstalled = インストール済み
 zotseek-pref-modelStatusDownload = ダウンロードが必要 · 約{ $size } MB
 zotseek-pref-modelMultilingual = 多言語
-zotseek-modelDownloadChoiceTitle = 埋め込みモデルをインストール
-zotseek-modelDownloadChoiceMessage = { $model }はインストールされていません。自動ダウンロードではhuggingface.coから約{ $size } MBを一度だけ取得し、このコンピューターに保存します。ZotSeekがZoteroライブラリをHugging Faceに送信することはありません。
+zotseek-modelDownloadChoiceTitle = ZotSeek · ローカルモデルをインストール
+zotseek-modelDownloadChoiceMessage =
+    { $model } は未インストールです。自動ダウンロードでは Hugging Face から約 { $size } MB のモデルファイルをこのコンピューターに保存します。
+
+    ダウンロード時に Zotero ライブラリの内容は送信されません。
 zotseek-modelDownloadAutomatic = 自動ダウンロード（推奨）
 zotseek-modelDownloadManual = 手動ダウンロード
 zotseek-modelDownloadCancel = キャンセル
@@ -177,15 +193,14 @@ zotseek-pref-serverConfigLoaded = Local Server（{ $model }）が設定されて
 zotseek-pref-serverConfigNone = Local Server（NONE）: Local Server モデルが設定されていません。モデルメニューで Local Server を選択すると設定手順を確認できます。
 zotseek-pref-serverConfigErrors = Local Server（UNKNOWN）: 設定エラー{ $errors }件。モデルID、ループバックサービスURL、ベクトル次元数、トークン予算、クエリ/文書プレフィックスを確認してください。
 zotseek-pref-serverModelIncomplete = Local Server モデル情報が不完全です。JSONテンプレートを設定し、Zoteroを再起動してください。
-zotseek-serverConfigRequiredTitle = Local Server モデルの設定が必要です
-zotseek-serverConfigRequiredMessage = Local Server（{ $state }）が選択されていますが、モデル情報が不完全です。ZotSeekはこの選択を保持しますが、現時点ではインデックス作成やセマンティック検索を実行できません。
-
-    編集: { $path }
-
-    ファイルを保存した後、Zoteroを再起動してください。
+zotseek-serverConfigRequiredTitle = Local Server を設定
+zotseek-serverConfigRequiredMessage =
+    Local Server を選択しました。設定が完了するまでインデックス作成とセマンティック検索は使えません。キーワード検索は引き続き利用できます。
 
     { $guidance }
-zotseek-serverConfigMissingEntry = テンプレートの「model」フィールドに、完全な Local Server モデルオブジェクトを1つ設定してください。
+
+    設定ファイル：{ $path }
+zotseek-serverConfigMissingEntry = 設定ファイルの model フィールドを入力して保存し、Zotero を再起動してください。
 zotseek-serverConfigInvalidEntry = テンプレートに設定エラーが{ $errors }件あります。テンプレートの例を使い、モデルID、ループバックサービスURL、ベクトル次元数、トークン予算、クエリ/文書プレフィックスを完成させてください。
 zotseek-serverConfigOpenLocation = ファイルの場所を開く
     .label = ファイルの場所を開く
@@ -361,9 +376,11 @@ zotseek-similar-searchFailed = 検索に失敗しました: { $error }
 zotseek-indexing-title = ZotSeekのインデックス作成
 zotseek-indexing-clearTitle = ZotSeekインデックスを消去
 zotseek-indexing-clearConfirmTitle = ZotSeekインデックスを消去
-zotseek-indexing-clearConfirmMsg = 保存されているすべての埋め込みを削除します。ライブラリを再度インデックス化する必要があります。
+zotseek-indexing-clearConfirmMsg =
+    · すべてのライブラリとモデルの ZotSeek インデックスを消去します。
+    ZotSeek で再び検索するには、インデックスを作り直してください。
 
-    続行しますか？
+    Zotero の文献、PDF、ノート、OCR キャッシュは保持されます。
 zotseek-indexing-clearConfirmButton = インデックスを消去
 zotseek-indexing-initStorage = ストレージを初期化中…
 zotseek-indexing-deletingAll = すべての埋め込みを削除中…
@@ -376,31 +393,33 @@ zotseek-indexing-rebuildConfirmTitle = ZotSeekインデックスを再構築
 zotseek-indexing-rebuildConfirmMsg = 現在のモデルのインデックスを、個人およびグループの全ライブラリから削除します。その後、{ $scope }の約 { $count } 件を再構築します。他のモデルのインデックスは保持します。
 zotseek-indexing-rebuildOcrNotice = 全文モードの再構築では既定で PDF ファイルから読み取ります。手動で用意した OCR キャッシュからインデックス化した文章は、キャッシュやバックアップが残っていても ZotSeek の検索結果から消える場合があります。
 zotseek-indexing-rebuildConfirmButton = インデックスを再構築
-zotseek-indexing-strategyUpdateTitle = インデックスの分割方法が更新されました
-zotseek-indexing-strategyUpdateMessage = { $scope }の { $count } 件のインデックスを更新できます。各項目の更新が成功した後で古いインデックスを置き換えます。既存のインデックスは引き続き検索できます。
+zotseek-indexing-strategyUpdateTitle = ZotSeek · インデックスの分割方式が更新されました
+zotseek-indexing-strategyUpdateMessage = { $scope }の { $count } 件が古い分割方式を使用しており、インデックスを更新できます。
 zotseek-indexing-strategyUpdateButton = インデックスを更新
-zotseek-indexing-strategyUpdateCloud = テキストは設定済みのクラウドプロバイダーに送信され、料金が発生する場合があります。
-zotseek-indexing-strategyUpdateResult = { $updated } 件を更新しました。{ $remaining } 件の古いインデックスを保持しています。
-zotseek-indexing-strategyUpdateUnavailable = 選択範囲に更新対象と確認できる項目がありません。古いインデックスは引き続き検索できます。
-zotseek-indexing-strategyUpdateBlocked = 設定の「インデックスを確認して更新」から古いインデックスを更新してください。
+zotseek-indexing-strategyUpdateCloud = 更新時に対象テキストを { $provider } に送信します。料金が発生する場合があります。
+zotseek-indexing-strategyUpdateResult = { $processed } 件を処理し、{ $updated } 件を更新、{ $kept } 件の古いインデックスを保持しました。
+zotseek-indexing-strategyUpdateUnavailable = 現在の範囲に更新できる古いインデックスはありません。
+zotseek-indexing-strategyUpdateBlocked =
+    · 古いインデックスがあります
+    インデックス処理が実行中です。しばらくしてからお試しください。
 zotseek-indexing-rebuildingTitle = ZotSeekインデックスを再構築中
 zotseek-indexing-clearingExisting = 既存のインデックスを消去中…
 zotseek-indexing-existingCleared = ✓ 現在のモデルのインデックスを消去しました
 zotseek-indexing-loading = 読み込み中…
-zotseek-indexing-alreadyInProgress = インデックス作成はすでに進行中です…
+zotseek-indexing-alreadyInProgress = インデックス処理が実行中です。完了してからもう一度お試しください。
 zotseek-indexing-selectItems = インデックス化する項目を選択してください。
 zotseek-indexing-selectCollection = 先にコレクションを選択してください。
 
     （左側のサイドバーでコレクションをクリック）
-zotseek-indexing-emptyCollection = コレクション「{ $name }」にはインデックス化する項目がありません。
-zotseek-indexing-emptyCollections = 選択した{ $count }件のコレクションにはインデックス化する項目がありません。
+zotseek-indexing-emptyCollection = コレクション「{ $name }」に文献がありません。
+zotseek-indexing-emptyCollections = 選択した { $count } 件のコレクションに文献がありません。
 zotseek-indexing-updateTitle = ZotSeek - インデックスを確認して更新
 zotseek-indexing-updateConfirmMsg = { $scope }のインデックスを確認して更新しますか？ZotSeekは不足している項目を追加し、メタデータ・ノート・インデックス設定が変更された項目を更新します。変更のない項目はスキップし、Zoteroから削除された項目やインデックス規則で除外された項目のレコードを削除します。インデックス設定の変更により、現在の設定で既存項目を再計算する場合があります。
-zotseek-indexing-updateConfirmButton = 確認して更新
+zotseek-indexing-updateConfirmButton = インデックスを確認して更新
 zotseek-indexing-confirmCancel = キャンセル
 zotseek-indexing-scopeUser = 個人ライブラリ
 zotseek-indexing-scopeAll = すべてのライブラリ（個人 + グループ）
-zotseek-indexing-configChangeTitle = ZotSeek - インデックス設定を変更
+zotseek-indexing-configChangeTitle = ZotSeek · インデックス設定が変更されました
 zotseek-indexing-configChangeMessage =
     { $scope }のインデックス済み項目 { $affected } 件で設定の記録を更新する必要があります。
     { $rebuildRequired ->
@@ -411,9 +430,14 @@ zotseek-indexing-configChangeMessage =
 zotseek-indexing-configChangeLater = 後で
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
-zotseek-resume-title = ZotSeek - インデックス作成を再開
-zotseek-resume-message = 前回のインデックス作成が中断されました。ZotSeekは{ $scope }の全{ $count }件を再確認し、未完了または失敗した更新を再開します。最新の項目はスキップされます。キャンセルすると、今回の起動時の自動メンテナンスもスキップされます。今すぐ再開しますか？
-zotseek-resume-confirm = インデックス作成を再開
+zotseek-resume-title = ZotSeek · インデックス作成を再開
+zotseek-resume-message =
+    · 前回の処理は途中で中断されました。
+
+    「再開」を押すと、{ $scope }の { $count } 件を確認し、未完了または更新が必要な項目のみ処理します。
+
+    「後で」を選ぶか閉じると、次回起動時に再度確認します。
+zotseek-resume-confirm = 再開
 zotseek-resume-scopeLibrary = ライブラリ
 zotseek-resume-scopeUserLibrary = 個人ライブラリ
 zotseek-resume-scopeCollection = 「{ $name }」コレクション
@@ -482,7 +506,7 @@ zotseek-export-ok =
 zotseek-export-cancel =
     .label = キャンセル
 zotseek-export-itemcountSimple = { $count }件 → { $destination }
-zotseek-export-itemcountFiltered = { $total }件中{ $kept }件 → { $destination }（{ $reasons }）
+zotseek-export-itemcountFiltered = 全 { $total } 件のうち { $kept } 件を「{ $destination }」に保存します。除外理由：{ $reasons }。
 zotseek-export-reasonOtherLibrary = 他のライブラリに{ $count }件
 zotseek-export-reasonDeleted = 削除済み{ $count }件
 zotseek-export-itemcountEmpty = 追加する項目がありません。
@@ -558,22 +582,25 @@ zotseek-pref-brief-status-failed = 文献ブリーフの生成に失敗しまし
 zotseek-pref-brief-settings-saved = 文献ブリーフの設定を保存しました。
 zotseek-pref-brief-cancelling = 文献ブリーフの生成をキャンセルしています…
 zotseek-pref-brief-consent-title = 文献ブリーフの生成を許可しますか？
-zotseek-pref-brief-test-consent-title = 文献ブリーフの接続をテストしますか？
-zotseek-pref-brief-test-consent-message = このテストでは固定テスト文のみを { $provider } に送信し、少額の API 料金が発生する場合があります。論文、ノート、ファイルパスは送信しません。続行しますか？
+zotseek-pref-brief-test-consent-title = ZotSeek · 文献ブリーフの接続をテスト
+zotseek-pref-brief-test-consent-message = { $provider } に固定のテストテキストのみを送信します。少額の API 料金が発生する場合があります。
 zotseek-pref-brief-consent-message = ブリーフを生成するため、ZotSeek は論文のタイトル、要旨、PDF ページのテキストを { $provider } に送信します。プロンプトテンプレートの作成時には、2 つのテンプレートとフォームの回答を送信します。BYOK アカウントに料金が発生する場合があり、接続テストにも少額の料金が発生する可能性があります。続行しますか？
 zotseek-pref-brief-testing = 接続をテストしています…
 zotseek-pref-brief-test-failed = 接続テストに失敗しました：{ $error }
 zotseek-pref-brief-connection-required = ブリーフを生成する前に接続を確認してください。
 zotseek-pref-brief-import-failed = プロンプトのインポートに失敗しました：{ $error }
-zotseek-pref-brief-reset-title = 組み込みプロンプトに戻しますか？
-zotseek-pref-brief-reset-message = カスタムプロンプトを組み込みプロンプトで置き換えます。続行しますか？
+zotseek-pref-brief-reset-title = ZotSeek · 内蔵プロンプトに戻す
+zotseek-pref-brief-reset-message =
+    通常論文用とレビュー・理論論文用の両方が内蔵プロンプトに切り替わります。
+
+    インポート元のファイルとダウンロードしたファイルは保持されます。
 zotseek-pref-brief-reset-done = 組み込みプロンプトに戻しました。
 
 ## Literature brief menu and runtime status
 
 zotseek-menu-generateBrief = 文献ブリーフを生成
 zotseek-brief-disabled = 文献ブリーフは無効になっています。
-zotseek-brief-busy = 別の文献ブリーフタスクが実行中です。
+zotseek-brief-busy = 文献ブリーフを作成中です。完了してからもう一度お試しください。
 zotseek-brief-connection-required = 生成する前に文献ブリーフの接続を確認してください。
 zotseek-brief-start-failed = 文献ブリーフの生成を開始できませんでした：{ $error }
 zotseek-brief-cancelling = 文献ブリーフの生成をキャンセルしています…
@@ -585,29 +612,29 @@ zotseek-brief-progress-active = 処理中：{ $title }
 zotseek-brief-progress-latest = { $title }：{ $status }
 zotseek-brief-progress-latest-with-reason = { $title }：{ $status }（{ $reason }）
 zotseek-brief-progress-complete = 文献ブリーフタスクが完了しました。
-zotseek-brief-summary-title = 文献ブリーフの結果
-zotseek-brief-summary-message = 成功：{ $success } · 失敗：{ $failed } · スキップ：{ $skipped } · キャンセル：{ $cancelled }
+zotseek-brief-summary-title = ZotSeek · 文献ブリーフの結果
+zotseek-brief-summary-message = 作成 { $success } 件、失敗 { $failed } 件、スキップ { $skipped } 件。
 zotseek-brief-usage-heading = プロバイダー報告の Token 使用量：
-zotseek-brief-usage-input = 入力：{ $tokens }
-zotseek-brief-usage-output = 出力：{ $tokens }
-zotseek-brief-usage-reasoning = 推論：{ $tokens }（個別表示し、再加算しません）
-zotseek-brief-usage-total = 合計：{ $tokens }
+zotseek-brief-usage-input = 入力 { $tokens }
+zotseek-brief-usage-output = 出力 { $tokens }
+zotseek-brief-usage-reasoning = 推論 { $tokens }（別記）
+zotseek-brief-usage-total = サービス提供元の報告：合計 { $tokens } トークン。
 zotseek-brief-usage-total-unavailable = 合計：プロバイダーから利用可能な値が返されませんでした
 zotseek-brief-usage-requests = 使用量取得済み：{ $reported } / { $total } リクエスト
-zotseek-brief-usage-incomplete = さらに { $count } 件のリクエストで使用量が返されませんでした。数値は不完全な可能性があり、最終請求額とは一致しない場合があります。
+zotseek-brief-usage-incomplete = 使用量は、報告のあった { $reported } 件分のみ（全 { $total } 件）です。
 zotseek-brief-status-success = 成功
 zotseek-brief-status-failed = 失敗
 zotseek-brief-status-skipped = スキップ
 zotseek-brief-status-cancelled = キャンセル
 zotseek-brief-skip-reason-insufficient-text = 抽出可能な PDF テキストなし
-zotseek-brief-skip-reason-existing-note = 子ノートが既に存在
+zotseek-brief-skip-reason-existing-note = ZotSeek ブリーフが作成済み
 zotseek-brief-skip-reason-no-main-pdf = メイン PDF なし
 zotseek-brief-select-one = 通常の論文または PDF 添付ファイルを 1 つ選択してください。
 zotseek-brief-invalid-selection = 選択した項目は対象の論文または PDF 添付ファイルではありません。
-zotseek-brief-existing-note-title = 既存のブリーフノート
-zotseek-brief-existing-note-message = この論文には子ノートが既にあります。追加の文献ブリーフノートを作成しますか？
+zotseek-brief-existing-note-title = 子ノートがあります
+zotseek-brief-existing-note-message = この文献にはすでにノートがあります。別の文献ブリーフノートを作成しますか？
 zotseek-brief-select-collection = 先にコレクションを選択してください。
-zotseek-brief-no-eligible = 選択したコレクションに対象の論文がありません。
+zotseek-brief-no-eligible = 選択したコレクションにブリーフを作成できる文献がありません。文献を追加するか、別のコレクションを選択してください。
 zotseek-brief-preparation-changed = 準備中にプロバイダー、モデル、または出力上限が変わりました。生成をやり直して再確認してください。
 zotseek-brief-generation-confirm-title = 送信して文献ブリーフを生成しますか？
 zotseek-brief-generation-confirm-message = { $count } 件の論文についてブリーフを生成し、タイトル、抄録、PDF ページテキストを { $provider }（モデル：{ $model }）へ送信します。推定入力：約 { $inputTokens } tokens、1 リクエストの出力上限：{ $outputTokens } tokens、予想最少リクエスト数：{ $requests }。推定値は参考情報です。BYOK アカウントに料金が発生する場合があり、最終的な使用量と請求はプロバイダー情報に従います。続行しますか？
@@ -682,3 +709,227 @@ zotseek-brief-skip-reason-garbled-text = PDF text is too garbled to understand r
 zotseek-pref-brief-model-needs-test = connection test required
 zotseek-brief-wizard-service-restored = The current provider and model passed the test. Your existing prompts remain active and brief setup is ready.
 zotseek-brief-wizard-setup-damaged = The existing prompt setup needs repair. Choose the built-in prompts or create a new pair to continue.
+
+zotseek-pref-cloudRemoveApiKeyButton = API キーを削除
+
+zotseek-pref-cloudReplaceApiKeyTitle = ZotSeek · クラウド API キーを変更
+
+zotseek-pref-cloudReplaceApiKeyMessage = { $provider } の新しい API キーを貼り付けてください。キーは Zotero の認証情報ストアに暗号化して保存されます。
+
+zotseek-pref-cloudReplaceApiKeyStopsBrief = キーの変更が成功すると、実行中のブリーフ作成が停止します。
+
+zotseek-pref-cloudConsentCustomTitle = ZotSeek · カスタムクラウドモデルを有効化
+
+zotseek-pref-cloudConsentNewEndpointTitle = ZotSeek · 新しいクラウド URL を確認
+
+zotseek-pref-cloudConsentNewEndpointMessage =
+    サービスの URL が変わりました。続行すると、ZotSeek は API キー、インデックス用テキスト、セマンティック・ハイブリッド検索のクエリを次の URL に送信します。
+
+    { $endpoint }
+
+    ZotSeek はサービスのデータ処理を確認できません。接続テストは固定テキストのみを使用し、料金が発生する場合があります。
+
+zotseek-pref-cloudConsentContinue = 同意して続行
+
+zotseek-indexing-cloudCostTitle = ZotSeek · クラウドでのインデックス更新料金
+
+zotseek-indexing-cloudCostMessage = ベクトルの計算が必要な場合、ZotSeek は対象テキストを { $provider } に送信します。料金が発生する場合があります。
+
+zotseek-indexing-cloudCostContinue = 更新を続ける
+
+zotseek-search-serverNeedsConfiguration = Local Server は未設定です。「設定 → モデル」で設定するか、キーワード検索に切り替えてください。
+
+zotseek-search-cloudUnavailable = 検索に失敗しました。クラウドサービスが一時的に利用できません。しばらくしてからお試しください。
+
+zotseek-search-cloudCredentialError = 検索に失敗しました。ZotSeek の設定で API キーと権限を確認してください。
+
+zotseek-search-failedTryAgain = 検索に失敗しました。もう一度お試しください。
+
+zotseek-search-located = ライブラリで { $found } 件を表示しました。
+
+zotseek-search-locatedWithMissing = ライブラリで { $found } 件を表示しました。{ $missing } 件は見つかりませんでした。
+
+zotseek-export-statusReasons = 除外：{ $reasons }。
+
+zotseek-indexing-collectionReadFailed = コレクション「{ $name }」を読み込めません。しばらくしてからお試しください。
+
+zotseek-indexing-collectionsReadFailed = 選択した { $count } 件のコレクションを読み込めません。しばらくしてからお試しください。
+
+zotseek-indexing-scopeCollection = 「{ $name }」コレクション
+
+zotseek-indexing-configChangeChunkReason = · チャンク数の上限が引き上げられました
+
+zotseek-indexing-configChangeReason = · インデックス設定が変更されました
+
+zotseek-indexing-configChangeMixed = { $scope }の { $rebuild } 件は再処理が必要で、{ $reuse } 件は既存のインデックスを使い続けられます。
+
+zotseek-indexing-configChangeReprocess = { $scope }の { $rebuild } 件は再処理が必要です。
+
+zotseek-indexing-configChangeReuse = { $scope }の { $reuse } 件は再処理せず既存のインデックスを使い続けられます。
+
+zotseek-indexing-configChangeFollowup = 「インデックスを確認して更新」を押すと、新しい項目も登録し、削除済みまたは除外対象の項目のインデックスを削除します。
+
+zotseek-indexing-strategyUpdateSelected = 選択した項目のうち { $count } 件が古い分割方式を使用しており、更新できます。
+
+zotseek-indexing-strategyUpdatePreserve = ZotSeek は各項目を個別に処理し、成功した場合だけ古いインデックスを置き換えます。それまでは検索できます。PDF の本文が欠けている場合、古いインデックスを保持します。
+
+zotseek-indexing-resultChecked = { $count } 件を確認
+
+zotseek-indexing-resultNew = 新規作成：{ $count } 件
+
+zotseek-indexing-resultUpdated = 既存インデックス更新：{ $count } 件
+
+zotseek-indexing-resultRemoved = インデックス削除：{ $count } 件
+
+zotseek-indexing-resultFailed = 処理失敗：{ $count } 件
+
+zotseek-indexing-resultExcludedBooks = 現在の設定により書籍 { $count } 件を除外しました。
+
+zotseek-indexing-truncationAdvice = さらに収録するにはチャンク数の上限を引き上げ、インデックスを更新してください。
+
+zotseek-indexing-incompleteTitle = { $count } 件のインデックスが未完了
+
+zotseek-indexing-reasonSeparator = { "、" }
+
+zotseek-indexing-failureCount = { $reason }：{ $count } 件
+
+zotseek-indexing-failure-no-text = 利用できるテキストなし
+
+zotseek-indexing-failure-embedding = ベクトル計算に失敗
+
+zotseek-indexing-failure-storage = インデックスの保存に失敗
+
+zotseek-indexing-failure-preserved = 古いインデックスを保持
+
+zotseek-indexing-failure-other = インデックス処理が未完了
+
+zotseek-pref-indexActivity =
+    .label = アクティビティログ
+
+zotseek-indexing-activityTitle = ZotSeek · アクティビティログ
+
+zotseek-indexing-activityOpenTask = ログを表示
+
+zotseek-indexing-activityEmpty = 最近のインデックス処理はありません。
+
+zotseek-indexing-activityReadError = アクティビティログを開けません。
+
+zotseek-indexing-activitySaved = インデックスを保存または更新
+
+zotseek-indexing-activityInterrupted = インデックス処理が中断されました。
+
+zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
+
+zotseek-indexing-activityCounts = 確認 { $checked } 件、保存・更新 { $saved } 件、失敗 { $failed } 件、削除 { $removed } 件。
+
+zotseek-indexing-activityKind-update = インデックス更新
+
+zotseek-indexing-activityKind-rebuild = インデックス再構築
+
+zotseek-indexing-activityKind-startup = 起動時のインデックス確認
+
+zotseek-indexing-activityKind-strategy = 分割方式の更新
+
+zotseek-indexing-removeConfirmTitle = ZotSeek インデックスを削除
+
+zotseek-indexing-removeConfirmButton = インデックスを削除
+
+zotseek-indexing-removeConfirmMessage = 選択した { $selected } 件のうち { $indexed } 件にインデックスがあります。この { $indexed } 件の ZotSeek インデックスをすべてのモデルから削除します。
+
+zotseek-indexing-removeResult = インデックスを削除：{ $count } 件
+
+zotseek-indexing-removeNotIndexed = インデックスなし：{ $count } 件
+
+zotseek-pref-purgeOrphansTitle = 孤立インデックスを削除
+
+zotseek-pref-purgeOrphansConfirm = 削除
+
+zotseek-pref-purgeOrphansMessage = 対応する文献を確認できない ZotSeek インデックス { $count } 件を完全に削除します。
+
+zotseek-pref-purgeOrphansResult = 孤立インデックス { $count } 件を削除しました。
+
+zotseek-pref-purgeOrphansError = 孤立インデックスを削除できませんでした。
+
+zotseek-pref-compactionError = データベースを圧縮できません。しばらくしてからお試しください。
+
+zotseek-pref-compactionResult = { $before } MB から { $after } MB に圧縮し、{ $saved } MB を解放しました。
+
+zotseek-pref-modelBuildCloudTitle = ZotSeek · クラウドモデル用インデックスを作成
+
+zotseek-pref-modelBuildLocalTitle = ZotSeek · ローカルモデル用インデックスを作成
+
+zotseek-pref-modelFillCloudTitle = ZotSeek · クラウドモデルのインデックスを補完
+
+zotseek-pref-modelFillLocalTitle = ZotSeek · ローカルモデルのインデックスを補完
+
+zotseek-pref-modelBuildCloud = クラウドで作成
+
+zotseek-pref-modelBuildLocal = インデックスを作成
+
+zotseek-pref-modelFillCloud = クラウドで補完
+
+zotseek-pref-modelFillLocal = インデックスを補完
+
+zotseek-pref-modelBuildLater = 今は作成しない
+
+zotseek-pref-modelFillLater = 今は補完しない
+
+zotseek-pref-modelCoveragePreserve = 新しいモデルに切り替えました。以前のモデルのインデックスは保持されます。
+
+zotseek-pref-modelCoverageEmpty = インデックス済みの { $total } 件に、新しいモデルのインデックスはありません。
+
+zotseek-pref-modelCoveragePartial = インデックス済みの { $total } 件のうち { $missing } 件に、新しいモデルのインデックスがありません。
+
+zotseek-pref-modelCoverageBuild = 設定に合う文献をバックグラウンドでインデックスに登録します。
+
+zotseek-pref-modelCoverageFill = 設定に合う文献のインデックスをバックグラウンドで補完します。
+
+zotseek-pref-modelCoverageCloud = 対象テキストをバックグラウンドで { $provider } に送信します。料金が発生する場合があります。
+
+zotseek-pref-modelCoverageStartError = インデックス処理を開始できません。ZotSeek の設定を開き直してください。
+
+zotseek-pref-removeModel = モデルを削除
+
+zotseek-pref-removeModelMessage =
+    { $model } を削除すると、次の両方が削除されます。
+
+    · ダウンロード済みのモデルファイル
+    · すべてのライブラリにある、このモデルの ZotSeek インデックス
+
+zotseek-indexing-similarUnindexedTitle = ZotSeek · インデックス未作成
+
+zotseek-indexing-similarUnindexedMessage =
+    「{ $title }」は現在のモデルでインデックスされていません。
+
+    この文献のインデックスを作成した後、類似文献を検索します。
+
+zotseek-indexing-similarIndexNow = 今すぐ作成
+
+zotseek-indexing-similarCloud = ベクトル計算用のテキストを { $provider } に送信します。料金が発生する場合があります。
+
+zotseek-brief-existing-note-continue = 続行
+
+zotseek-brief-generation-confirm-count = { $count } 件の文献のブリーフを作成します。
+
+zotseek-brief-generation-confirm-with-notes = { $count } 件の文献のブリーフを作成します。うち { $notes } 件には読書ノートがあります。
+
+zotseek-brief-generation-confirm-details =
+    タイトル、抄録、PDF のページ本文を { $provider }（モデル：{ $model }）に送信します。推定入力 { $inputTokens } トークン、1 リクエスト当たりの出力上限 { $outputTokens } トークン、推定 { $requests } リクエスト以上です。
+
+    お使いのアカウントに料金が発生する場合があります。実際の料金は提供元の請求をご確認ください。
+
+zotseek-pref-brief-test-confirm = テスト開始
+
+zotseek-pref-brief-reset-confirm = 内蔵プロンプトに戻す
+
+zotseek-brief-summary-with-cancelled = 作成 { $success } 件、失敗 { $failed } 件、スキップ { $skipped } 件、中止 { $cancelled } 件。
+
+zotseek-brief-usage-detail-line = { $details }。
+
+zotseek-brief-usage-none = 提供元はトークン使用量を返しませんでした。料金は提供元の請求をご確認ください。
+
+zotseek-brief-cannot-start-title = ZotSeek · 文献ブリーフを作成
+
+zotseek-pref-cloudApiKeyAccept = OK
+
+zotseek-pref-cloudEndpointApprovalRequired = 先に ZotSeek の設定で現在のクラウドサービスの URL を確認してください。

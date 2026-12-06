@@ -8,6 +8,7 @@
  */
 
 import { Logger } from '../utils/logger';
+import { getString } from '../utils/locale';
 
 declare const Zotero: any;
 
@@ -22,6 +23,7 @@ export interface ExportDialogArgs {
   input: {
     suggestedName: string;
     items: number[];        // caller-deduped item IDs, may span libraries
+    unresolved?: number;
   };
   output: null | {
     name: string;
@@ -40,6 +42,24 @@ export interface ExportSummary {
   libraryID: number;
   addedCount: number;
   skippedCount: number;
+  otherLibrary: number;
+  deleted: number;
+}
+
+export function formatCollectionExportReasons(otherLibrary: number, deleted: number): string {
+  return [
+    otherLibrary > 0 ? getString('export-reasonOtherLibrary', { count: otherLibrary }) : '',
+    deleted > 0 ? getString('export-reasonDeleted', { count: deleted }) : '',
+  ].filter(Boolean).join(getString('indexing-reasonSeparator'));
+}
+
+export function formatCollectionExportStatus(summary: ExportSummary): string {
+  const base = getString('export-statusExported', { count: summary.addedCount, name: summary.collectionName });
+  return summary.skippedCount
+    ? base + ' ' + getString('export-statusReasons', {
+      reasons: formatCollectionExportReasons(summary.otherLibrary, summary.deleted),
+    })
+    : base;
 }
 
 /**
@@ -56,8 +76,9 @@ export async function exportItemsToNewCollection(opts: {
   suggestedName: string;
   window: Window;
   logger: Logger;
+  unresolved?: number;
 }): Promise<ExportSummary | null> {
-  const { items, suggestedName, window, logger } = opts;
+  const { items, suggestedName, window, logger, unresolved = 0 } = opts;
 
   if (items.length === 0) {
     logger.warn('exportItemsToNewCollection called with empty items array');
@@ -66,7 +87,7 @@ export async function exportItemsToNewCollection(opts: {
 
   // Build the dialog args object.
   const dialogArgs: ExportDialogArgs = {
-    input: { suggestedName, items },
+    input: { suggestedName, items, unresolved },
     output: null,
   };
 
@@ -91,21 +112,34 @@ export async function exportItemsToNewCollection(opts: {
   logger.info(`Creating collection "${out.name}" in library ${out.libraryID} with ${out.filteredItems.length} items`);
 
   let collectionID: number = -1;
+  let otherLibrary = 0;
+  let deleted = unresolved;
+  const eligibleItems: number[] = [];
   await Zotero.DB.executeTransaction(async () => {
+    for (const id of items) {
+      const item = Zotero.Items.get(id);
+      if (!item || item.deleted || item.inTrash) deleted++;
+      else if (item.libraryID !== out.libraryID) otherLibrary++;
+      else eligibleItems.push(id);
+    }
+    if (!eligibleItems.length) return;
     const coll = new Zotero.Collection();
     coll.libraryID = out.libraryID;
     coll.name = out.name;
     await coll.save();
-    await coll.addItems(out.filteredItems);
+    await coll.addItems(eligibleItems);
     collectionID = coll.id;
   });
+  if (collectionID === -1) throw new Error('No selected results still belong to the chosen library.');
 
   return {
     collectionID,
     collectionName: out.name,
     libraryID: out.libraryID,
-    addedCount: out.filteredItems.length,
-    skippedCount: out.skippedCount,
+    addedCount: eligibleItems.length,
+    skippedCount: otherLibrary + deleted,
+    otherLibrary,
+    deleted,
   };
 }
 

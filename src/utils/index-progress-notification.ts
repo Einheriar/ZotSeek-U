@@ -152,6 +152,8 @@ const WARNING_STYLE = `
   .zotseek-index-warning-card svg { margin-top: 2px; }
   .zotseek-index-warning-title { font-weight: 700; }
   .zotseek-index-warning-detail { margin-top: 2px; }
+  .zotseek-index-warning-advice { margin-top: 3px; }
+  .zotseek-index-action { margin-top: 8px; align-self: start; }
   @media (prefers-color-scheme: dark) {
     .zotseek-index-warning-card { background: #392f20; color: #ffd58e; }
   }
@@ -163,9 +165,21 @@ export function addIndexTruncationWarning(
   host: IndexProgressHost,
   count: number,
   onRendered?: () => void,
+  canRaiseLimit = false,
 ): void {
-  const title = getString('indexing-truncationTitle');
-  const detail = getString('indexing-truncationDetail', { count });
+  addIndexWarning(progress, host, getString('indexing-truncationTitle'),
+    getString('indexing-truncationDetail', { count }), onRendered,
+    canRaiseLimit ? getString('indexing-truncationAdvice') : undefined);
+}
+
+export function addIndexWarning(
+  progress: any,
+  host: IndexProgressHost,
+  title: string,
+  detail: string,
+  onRendered?: () => void,
+  advice?: string,
+): void {
   const warning = new progress.ItemProgress('', `${title} · ${detail}`);
   warning.setProgress(100);
   host.afterLoad(win => {
@@ -173,9 +187,12 @@ export function addIndexTruncationWarning(
     if (!row || row.ownerDocument !== win.document) return;
     const doc = win.document;
     const html = (tag: string) => doc.createElementNS(XHTML, tag) as HTMLElement;
-    const style = html('style');
-    style.textContent = WARNING_STYLE;
-    doc.documentElement.append(style);
+    if (!doc.getElementById('zotseek-index-warning-style')) {
+      const style = html('style');
+      style.id = 'zotseek-index-warning-style';
+      style.textContent = WARNING_STYLE;
+      doc.documentElement.append(style);
+    }
 
     const card = html('div');
     card.className = 'zotseek-index-warning-card';
@@ -201,6 +218,12 @@ export function addIndexTruncationWarning(
     body.className = 'zotseek-index-warning-detail';
     body.textContent = detail;
     text.append(label, body);
+    if (advice) {
+      const hint = html('div');
+      hint.className = 'zotseek-index-warning-advice';
+      hint.textContent = advice;
+      text.append(hint);
+    }
     card.append(icon, text);
     row.classList.add('zotseek-index-warning');
     row.replaceChildren(card);
@@ -210,5 +233,23 @@ export function addIndexTruncationWarning(
     (win as ProgressChromeWindow).sizeToContent();
     if (onRendered) onRendered();
     else host.reposition();
+  });
+}
+
+export function addIndexNotificationAction(
+  progress: any, host: IndexProgressHost, label: string, action: () => void, onRendered: () => void,
+): void {
+  const item = new progress.ItemProgress('', label);
+  item.setProgress(100);
+  host.afterLoad(win => {
+    const row = item._hbox as Element | undefined;
+    if (!row || row.ownerDocument !== win.document) return;
+    const button = win.document.createElementNS(XHTML, 'button') as HTMLButtonElement;
+    button.type = 'button';
+    button.className = 'zotseek-index-action';
+    button.textContent = label;
+    button.addEventListener('click', action);
+    row.replaceChildren(button);
+    onRendered();
   });
 }

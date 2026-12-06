@@ -41,11 +41,24 @@ zotseek-pref-cloudInvalidConfig = Invalid Cloud configuration: { $error }
 zotseek-pref-cloudSecureStorageError = Secure credential storage failed: { $error }
 zotseek-pref-cloudApiKeyPromptTitle = Set Cloud API Key
 zotseek-pref-cloudApiKeyPromptMessage = Paste your { $provider } API Key. It will be encrypted using Zotero secure credential storage and will not be written to preferences, configuration files, or logs.
-zotseek-pref-cloudRemoveApiKeyTitle = Remove Cloud API Key
-zotseek-pref-cloudRemoveApiKeyMessage = Remove the saved Cloud API Key? If Cloud is active, ZotSeek will switch back to the built-in E5 model.
-zotseek-pref-cloudConsentTitle = Send embedding content to a Cloud provider?
-zotseek-pref-cloudConsentMessage = When Cloud is selected, ZotSeek sends content included by the current indexing mode and every semantic or Hybrid query to { $provider }. You must provide your own API Key (BYOK). The provider may charge your account; all fees are paid only to the provider. ZotSeek does not charge, receive a share, or participate in billing. A connection test sends fixed probe text and may also incur a very small provider charge. Continue?
-zotseek-pref-cloudConsentCustomMessage = You selected a custom OpenAI-compatible provider. ZotSeek will send your API Key, the content included by the current indexing mode, and every semantic or Hybrid query to the endpoint you configured. ZotSeek cannot verify how that service stores or uses your data. You are responsible for the endpoint, model, and dimensions you configured. Continue?
+zotseek-pref-cloudRemoveApiKeyTitle = ZotSeek · Удаление ключа Cloud API
+zotseek-pref-cloudRemoveApiKeyMessage =
+    Ключ Cloud API будет удалён с этого компьютера.
+
+    Если сейчас используется облачная модель, ZotSeek переключится на встроенную E5. Имеющиеся облачные индексы сохранятся.
+
+    Текущие задачи создания обзоров будут отменены.
+zotseek-pref-cloudConsentTitle = ZotSeek · Включение облачной модели
+zotseek-pref-cloudConsentMessage =
+    ZotSeek будет отправлять текст индекса и запросы семантического или гибридного поиска поставщику { $provider }.
+
+    Используйте собственный ключ API. { $provider } может взимать плату. ZotSeek оплату не взимает. При проверке подключения отправляется фиксированный текст, за что возможна небольшая плата.
+zotseek-pref-cloudConsentCustomMessage =
+    ZotSeek отправит ваш ключ API, текст индекса и запросы семантического или гибридного поиска по адресу:
+
+    { $endpoint }
+
+    ZotSeek не может проверить обработку данных сервисом. При проверке подключения отправляется только фиксированный текст. Поставщик может взимать плату.
 zotseek-pref-cloudRegion = Bailian Region
 zotseek-pref-cloudRegionCn = Mainland China
 zotseek-pref-cloudRegionIntl = International
@@ -89,8 +102,8 @@ zotseek-pref-autoCompact =
     .label = Автоматически сжимать, когда Zotero не используется
 zotseek-pref-autoCompactDesc = Требуется Zotero 10 или новее. Запускается только при наличии существенного места для освобождения и когда индексирование не выполняется.
 zotseek-pref-indexModeMismatch = Несоответствие режима индексирования
-zotseek-pref-indexModeMismatchDesc = Индекс создан в режиме { $indexedMode }, но текущая настройка — { $currentMode }.
-zotseek-pref-indexModeMismatchAction = Нажмите «Проверить и обновить индекс» ниже, чтобы применить новый режим. ZotSeek повторно использует совместимые векторы и вычисляет только недостающие; вариант «Перестроить индекс» остаётся доступным.
+zotseek-pref-indexModeMismatchDesc = Существующий индекс создан в режиме «{ $indexedMode }». Текущий режим — «{ $currentMode }».
+zotseek-pref-indexModeMismatchAction = Нажмите «Проверить и обновить индекс», чтобы обновить существующие индексы в режиме { $currentMode }.
 zotseek-pref-indexingMode = Режим индексирования
 zotseek-pref-abstractOnly = Только аннотация
 zotseek-pref-abstractOnlyMenu =
@@ -146,8 +159,11 @@ zotseek-pref-modelStatusBundled = Встроенная
 zotseek-pref-modelStatusInstalled = Установлена
 zotseek-pref-modelStatusDownload = Требуется загрузка · около { $size } МБ
 zotseek-pref-modelMultilingual = многоязычная
-zotseek-modelDownloadChoiceTitle = Установить embedding-модель
-zotseek-modelDownloadChoiceMessage = { $model } не установлена. Автоматическая загрузка один раз получает около { $size } МБ с huggingface.co и сохраняет их на этом компьютере. ZotSeek не отправляет вашу библиотеку Zotero на Hugging Face.
+zotseek-modelDownloadChoiceTitle = ZotSeek · Установка локальной модели
+zotseek-modelDownloadChoiceMessage =
+    Модель { $model } не установлена. При автоматическом скачивании на этот компьютер будет сохранено около { $size } МБ файлов с Hugging Face.
+
+    Содержимое библиотеки Zotero при скачивании не передаётся.
 zotseek-modelDownloadAutomatic = Автоматическая загрузка (рекомендуется)
 zotseek-modelDownloadManual = Загрузка вручную
 zotseek-modelDownloadCancel = Отмена
@@ -182,15 +198,14 @@ zotseek-pref-serverConfigLoaded = Local Server ({ $model }) настроен. О
 zotseek-pref-serverConfigNone = Local Server (NONE): модель Local Server не настроена. Выберите Local Server в меню моделей, чтобы увидеть инструкции по настройке.
 zotseek-pref-serverConfigErrors = Local Server (UNKNOWN). Количество ошибок конфигурации: { $errors }. Проверьте ID модели, URL loopback-сервиса, размерность векторов, бюджеты токенов и префиксы запросов/документов в шаблоне.
 zotseek-pref-serverModelIncomplete = Информация о модели Local Server неполна. Настройте JSON-шаблон и перезапустите Zotero.
-zotseek-serverConfigRequiredTitle = Требуется настройка модели Local Server
-zotseek-serverConfigRequiredMessage = Выбрана модель Local Server ({ $state }), но информация о ней неполна. ZotSeek сохранит этот выбор, но пока не сможет индексировать или выполнять семантический поиск.
-
-    Изменить: { $path }
-
-    После сохранения файла перезапустите Zotero.
+zotseek-serverConfigRequiredTitle = Настройка Local Server
+zotseek-serverConfigRequiredMessage =
+    Выбран Local Server. До завершения настройки индексация и семантический поиск недоступны. Поиск по ключевым словам продолжает работать.
 
     { $guidance }
-zotseek-serverConfigMissingEntry = Задайте в поле «model» шаблона один полный объект модели Local Server.
+
+    Файл настроек: { $path }
+zotseek-serverConfigMissingEntry = Заполните поле «model» в файле настроек, сохраните его и перезапустите Zotero.
 zotseek-serverConfigInvalidEntry = В шаблоне обнаружены ошибки конфигурации. Количество: { $errors }. Используйте пример в шаблоне, чтобы заполнить ID модели, URL loopback-сервиса, размерность векторов, бюджеты токенов и префиксы запросов/документов.
 zotseek-serverConfigOpenLocation = Открыть расположение файла
     .label = Открыть расположение файла
@@ -371,9 +386,11 @@ zotseek-similar-searchFailed = Поиск не выполнен: { $error }
 zotseek-indexing-title = Индексирование ZotSeek
 zotseek-indexing-clearTitle = Очистка индекса ZotSeek
 zotseek-indexing-clearConfirmTitle = Очистить индекс ZotSeek
-zotseek-indexing-clearConfirmMsg = Все сохранённые embedding будут удалены. После этого потребуется заново проиндексировать библиотеку.
+zotseek-indexing-clearConfirmMsg =
+    · Будут очищены индексы ZotSeek всех библиотек и моделей.
+    Чтобы снова пользоваться поиском ZotSeek, выполните индексацию библиотеки.
 
-    Продолжить?
+    Публикации, PDF, заметки и кэш OCR в Zotero сохранятся.
 zotseek-indexing-clearConfirmButton = Очистить индекс
 zotseek-indexing-initStorage = Инициализация хранилища...
 zotseek-indexing-deletingAll = Удаление всех embedding...
@@ -386,32 +403,34 @@ zotseek-indexing-rebuildConfirmTitle = Перестроить индекс ZotSe
 zotseek-indexing-rebuildConfirmMsg = Сначала индекс текущей модели будет удалён во всех личных и групповых библиотеках. Затем индекс будет перестроен примерно для { $count } элементов в области «{ $scope }». Индексы других моделей сохранятся.
 zotseek-indexing-rebuildOcrNotice = При перестроении полнотекстового индекса по умолчанию читаются файлы PDF. Текст из добавленного вручную кеша OCR может исчезнуть из результатов ZotSeek, даже если кеш и резервные копии сохранились.
 zotseek-indexing-rebuildConfirmButton = Перестроить индекс
-zotseek-indexing-strategyUpdateTitle = Способ разбиения текста обновлён
-zotseek-indexing-strategyUpdateMessage = Область обновления — «{ $scope }». Число подходящих элементов — { $count }. Прежний индекс каждого элемента заменяется после успешной обработки. Существующие индексы доступны для поиска.
+zotseek-indexing-strategyUpdateTitle = ZotSeek · Стратегия разбиения обновлена
+zotseek-indexing-strategyUpdateMessage = В области «{ $scope }» старая стратегия используется для { $count } элементов, которые можно обновить.
 zotseek-indexing-strategyUpdateButton = Обновить индекс
-zotseek-indexing-strategyUpdateCloud = Текст передаётся настроенному облачному провайдеру. Это может повлечь расходы.
-zotseek-indexing-strategyUpdateResult = Элементов обновлено { $updated }. Прежних записей индекса сохранено { $remaining }.
-zotseek-indexing-strategyUpdateUnavailable = В выбранной области нет элементов, для которых подтверждена возможность обновления. Прежний индекс доступен для поиска.
-zotseek-indexing-strategyUpdateBlocked = Обновить прежние индексы можно через «Проверить и обновить индекс» в настройках.
+zotseek-indexing-strategyUpdateCloud = Текст для обновления будет отправлен поставщику { $provider }. Поставщик может взимать плату.
+zotseek-indexing-strategyUpdateResult = Обработано: { $processed }. Обновлено индексов: { $updated }. Сохранено старых индексов: { $kept }.
+zotseek-indexing-strategyUpdateUnavailable = В текущей области нет старых индексов, доступных для обновления.
+zotseek-indexing-strategyUpdateBlocked =
+    · Найдены необработанные старые индексы
+    Выполняется индексация. Повторите попытку позже.
 zotseek-indexing-rebuildingTitle = Перестроение индекса ZotSeek
 zotseek-indexing-clearingExisting = Очистка существующего индекса...
 zotseek-indexing-existingCleared = ✓ Индекс текущей модели очищен
 zotseek-indexing-loading = Загрузка...
-zotseek-indexing-alreadyInProgress = Индексирование уже выполняется...
+zotseek-indexing-alreadyInProgress = Выполняется индексация. Дождитесь её завершения и повторите попытку.
 zotseek-indexing-selectItems = Выберите элементы для индексирования.
 zotseek-indexing-selectCollection = Сначала выберите коллекцию.
 
     (Щёлкните коллекцию на левой боковой панели)
-zotseek-indexing-emptyCollection = В коллекции «{ $name }» нет элементов для индексирования.
-zotseek-indexing-emptyCollections = В выбранных коллекциях ({ $count }) нет элементов для индексирования.
+zotseek-indexing-emptyCollection = В коллекции «{ $name }» нет публикаций.
+zotseek-indexing-emptyCollections = В выбранных коллекциях ({ $count }) нет публикаций.
 zotseek-indexing-updateTitle = ZotSeek — проверка и обновление индекса
 zotseek-indexing-updateConfirmMsg = Проверить и обновить индекс для области «{ $scope }»? ZotSeek добавит отсутствующие элементы, обновит элементы с изменившимися метаданными, заметками или настройками индексирования, пропустит элементы без изменений и удалит записи об элементах, удалённых из Zotero или исключённых правилами индексирования. Изменение настроек индексирования может привести к повторному вычислению существующих элементов с текущими настройками.
-zotseek-indexing-updateConfirmButton = Проверить и обновить
+zotseek-indexing-updateConfirmButton = Проверить и обновить индекс
 zotseek-indexing-confirmCancel = Отмена
 zotseek-indexing-scopeUser = вашей личной библиотеки
 zotseek-indexing-scopeAll = всех ваших библиотек (личных и групповых)
 
-zotseek-indexing-configChangeTitle = ZotSeek — настройки индекса изменились
+zotseek-indexing-configChangeTitle = ZotSeek · Настройки индекса изменились
 zotseek-indexing-configChangeMessage =
     Область проверки — «{ $scope }». Число уже проиндексированных элементов, требующих обновления настроек, — { $affected }.
     { $rebuildRequired ->
@@ -422,9 +441,14 @@ zotseek-indexing-configChangeMessage =
 zotseek-indexing-configChangeLater = Позже
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
-zotseek-resume-title = ZotSeek — продолжить индексирование
-zotseek-resume-message = Предыдущее индексирование было прервано. ZotSeek повторно проверит все элементы ({ $count }) в области «{ $scope }» и продолжит незавершённые или неудачные обновления. Актуальные элементы будут пропущены. Если отменить операцию, автоматическое обслуживание индекса также будет пропущено при этом запуске. Продолжить сейчас?
-zotseek-resume-confirm = Продолжить индексирование
+zotseek-resume-title = ZotSeek · Возобновление индексации
+zotseek-resume-message =
+    · Предыдущая индексация была прервана.
+
+    «Возобновить индексацию» проверит { $count } элементов в области «{ $scope }» и обработает только незавершённые или требующие обновления элементы.
+
+    Если нажать «Позже» или закрыть окно, ZotSeek спросит снова при следующем запуске.
+zotseek-resume-confirm = Возобновить индексацию
 zotseek-resume-scopeLibrary = ваших библиотек
 zotseek-resume-scopeUserLibrary = вашей личной библиотеки
 zotseek-resume-scopeCollection = коллекции «{ $name }»
@@ -498,7 +522,7 @@ zotseek-export-ok =
 zotseek-export-cancel =
     .label = Отмена
 zotseek-export-itemcountSimple = Элементов: { $count } → { $destination }
-zotseek-export-itemcountFiltered = Элементов: { $kept } из { $total } → { $destination } ({ $reasons })
+zotseek-export-itemcountFiltered = В «{ $destination }» будет сохранено { $kept } из { $total } элементов. Причины пропуска: { $reasons }.
 zotseek-export-reasonOtherLibrary = В других библиотеках: { $count }
 zotseek-export-reasonDeleted = Удалено: { $count }
 zotseek-export-itemcountEmpty = Нет элементов для добавления.
@@ -576,22 +600,25 @@ zotseek-pref-brief-status-failed = Не удалось создать обзор
 zotseek-pref-brief-settings-saved = Настройки обзоров сохранены.
 zotseek-pref-brief-cancelling = Отмена создания обзора…
 zotseek-pref-brief-consent-title = Разрешить создание литературного обзора?
-zotseek-pref-brief-test-consent-title = Проверить подключение для литературных обзоров?
-zotseek-pref-brief-test-consent-message = Тест отправит провайдеру { $provider } только фиксированный тестовый текст и может привести к небольшой плате за API. Статьи, заметки и пути к файлам не отправляются. Продолжить?
+zotseek-pref-brief-test-consent-title = ZotSeek · Проверка подключения для обзоров
+zotseek-pref-brief-test-consent-message = ZotSeek отправит поставщику { $provider } только фиксированный тестовый текст. Возможна небольшая плата за API.
 zotseek-pref-brief-consent-message = Для создания обзора ZotSeek отправит провайдеру { $provider } название статьи, аннотацию и текст страниц PDF. При создании шаблонов промптов будут отправлены два шаблона и ваши ответы в форме. Для вашего BYOK-аккаунта может взиматься плата; даже проверка подключения может стоить небольшую сумму. Продолжить?
 zotseek-pref-brief-testing = Проверка подключения…
 zotseek-pref-brief-test-failed = Ошибка проверки подключения: { $error }
 zotseek-pref-brief-connection-required = Проверьте подключение перед созданием обзора.
 zotseek-pref-brief-import-failed = Не удалось импортировать промпт: { $error }
-zotseek-pref-brief-reset-title = Восстановить встроенные промпты?
-zotseek-pref-brief-reset-message = Пользовательские промпты будут заменены встроенными. Продолжить?
+zotseek-pref-brief-reset-title = ZotSeek · Восстановление встроенных инструкций
+zotseek-pref-brief-reset-message =
+    Инструкции для обычных статей и для обзоров или теоретических работ будут заменены встроенными версиями.
+
+    Импортированные оригиналы и скачанные файлы сохранятся.
 zotseek-pref-brief-reset-done = Встроенные промпты восстановлены.
 
 ## Literature brief menu and runtime status
 
 zotseek-menu-generateBrief = Создать литературный обзор
 zotseek-brief-disabled = Литературные обзоры отключены.
-zotseek-brief-busy = Другая задача создания литературного обзора уже выполняется.
+zotseek-brief-busy = Выполняется задача создания обзоров. Дождитесь её завершения и повторите попытку.
 zotseek-brief-connection-required = Проверьте подключение литературного обзора перед созданием.
 zotseek-brief-start-failed = Не удалось начать создание литературного обзора: { $error }
 zotseek-brief-cancelling = Отмена создания литературного обзора…
@@ -603,29 +630,29 @@ zotseek-brief-progress-active = Обработка: { $title }
 zotseek-brief-progress-latest = { $title }: { $status }
 zotseek-brief-progress-latest-with-reason = { $title }: { $status } ({ $reason })
 zotseek-brief-progress-complete = Задача литературного обзора завершена.
-zotseek-brief-summary-title = Результаты литературного обзора
-zotseek-brief-summary-message = Успешно: { $success } · Ошибок: { $failed } · Пропущено: { $skipped } · Отменено: { $cancelled }
+zotseek-brief-summary-title = ZotSeek · Результаты создания обзоров
+zotseek-brief-summary-message = Создано: { $success }, ошибок: { $failed }, пропущено: { $skipped }.
 zotseek-brief-usage-heading = Использование токенов по данным провайдера:
-zotseek-brief-usage-input = Ввод: { $tokens }
-zotseek-brief-usage-output = Вывод: { $tokens }
-zotseek-brief-usage-reasoning = Рассуждение: { $tokens } (показано отдельно и повторно не суммируется)
-zotseek-brief-usage-total = Всего: { $tokens }
+zotseek-brief-usage-input = Вход: { $tokens }
+zotseek-brief-usage-output = выход: { $tokens }
+zotseek-brief-usage-reasoning = рассуждение: { $tokens } (отдельно)
+zotseek-brief-usage-total = По данным поставщика использовано { $tokens } токенов.
 zotseek-brief-usage-total-unavailable = Всего: провайдер не вернул пригодное значение
 zotseek-brief-usage-requests = Получены данные об использовании: { $reported } из { $total } запросов
-zotseek-brief-usage-incomplete = Ещё { $count } запрос(а/ов) не вернули пригодные данные. Значения могут быть неполными и не являются окончательным счётом.
+zotseek-brief-usage-incomplete = Учтены { $reported } из { $total } запросов, для которых поставщик вернул сведения об использовании.
 zotseek-brief-status-success = Успешно
 zotseek-brief-status-failed = Ошибка
 zotseek-brief-status-skipped = Пропущено
 zotseek-brief-status-cancelled = Отменено
 zotseek-brief-skip-reason-insufficient-text = нет извлекаемого текста PDF
-zotseek-brief-skip-reason-existing-note = уже есть дочерняя заметка
+zotseek-brief-skip-reason-existing-note = Уже есть обзор ZotSeek
 zotseek-brief-skip-reason-no-main-pdf = нет основного PDF
 zotseek-brief-select-one = Выберите обычную статью или PDF-вложение.
 zotseek-brief-invalid-selection = Выбранный элемент не является подходящей статьёй или PDF-вложением.
-zotseek-brief-existing-note-title = Существующая заметка обзора
-zotseek-brief-existing-note-message = У этой статьи уже есть дочерняя заметка. Создать дополнительную заметку литературного обзора?
+zotseek-brief-existing-note-title = Есть вложенные заметки
+zotseek-brief-existing-note-message = К этой публикации уже есть заметки. Создать отдельную заметку с кратким обзором?
 zotseek-brief-select-collection = Сначала выберите коллекцию.
-zotseek-brief-no-eligible = В выбранной коллекции не найдено подходящих статей.
+zotseek-brief-no-eligible = В выбранной коллекции нет публикаций для создания обзоров. Добавьте публикации или выберите другую коллекцию.
 zotseek-brief-preparation-changed = Во время подготовки изменились провайдер, модель или лимит вывода. Запустите создание заново и подтвердите ещё раз.
 zotseek-brief-generation-confirm-title = Подтвердить отправку и создание литературных обзоров?
 zotseek-brief-generation-confirm-message = Создать обзоры для { $count } статей и отправить названия, аннотации и текст страниц PDF провайдеру { $provider } (модель: { $model }). Оценка ввода: около { $inputTokens } tokens; лимит вывода на запрос: { $outputTokens } tokens; ожидаемый минимум: { $requests } запрос(а/ов). Оценка носит справочный характер. Для BYOK-аккаунта может взиматься плата; окончательные данные и счёт предоставляет провайдер. Продолжить?
@@ -700,3 +727,227 @@ zotseek-brief-skip-reason-garbled-text = PDF text is too garbled to understand r
 zotseek-pref-brief-model-needs-test = connection test required
 zotseek-brief-wizard-service-restored = The current provider and model passed the test. Your existing prompts remain active and brief setup is ready.
 zotseek-brief-wizard-setup-damaged = The existing prompt setup needs repair. Choose the built-in prompts or create a new pair to continue.
+
+zotseek-pref-cloudRemoveApiKeyButton = Удалить ключ API
+
+zotseek-pref-cloudReplaceApiKeyTitle = ZotSeek · Замена ключа Cloud API
+
+zotseek-pref-cloudReplaceApiKeyMessage = Вставьте новый ключ API для { $provider }. Zotero хранит ключ в зашифрованном виде в хранилище учётных данных.
+
+zotseek-pref-cloudReplaceApiKeyStopsBrief = После успешной замены ключа текущая задача создания обзоров остановится.
+
+zotseek-pref-cloudConsentCustomTitle = ZotSeek · Включение пользовательской облачной модели
+
+zotseek-pref-cloudConsentNewEndpointTitle = ZotSeek · Подтверждение нового адреса облачного сервиса
+
+zotseek-pref-cloudConsentNewEndpointMessage =
+    Адрес сервиса изменился. Если вы продолжите, ZotSeek отправит ключ API, текст индекса и запросы семантического или гибридного поиска по новому адресу:
+
+    { $endpoint }
+
+    ZotSeek не может проверить обработку данных сервисом. При проверке подключения отправляется только фиксированный текст. Поставщик может взимать плату.
+
+zotseek-pref-cloudConsentContinue = Принять и продолжить
+
+zotseek-indexing-cloudCostTitle = ZotSeek · Стоимость облачной индексации
+
+zotseek-indexing-cloudCostMessage = Если понадобятся новые векторы, ZotSeek отправит нужный текст для индексации поставщику { $provider }. Поставщик может взимать плату.
+
+zotseek-indexing-cloudCostContinue = Продолжить обновление
+
+zotseek-search-serverNeedsConfiguration = Local Server не настроен. Откройте «Настройки → Модели» или переключитесь на поиск по ключевым словам.
+
+zotseek-search-cloudUnavailable = Поиск не выполнен. Облачный сервис временно недоступен. Повторите попытку позже.
+
+zotseek-search-cloudCredentialError = Поиск не выполнен. Проверьте ключ Cloud API и разрешения в настройках ZotSeek.
+
+zotseek-search-failedTryAgain = Поиск не выполнен. Повторите попытку.
+
+zotseek-search-located = Найдено в библиотеке: { $found }.
+
+zotseek-search-locatedWithMissing = Найдено в библиотеке: { $found }. Не найдено: { $missing }.
+
+zotseek-export-statusReasons = Пропущено: { $reasons }.
+
+zotseek-indexing-collectionReadFailed = Не удалось прочитать коллекцию «{ $name }». Повторите попытку позже.
+
+zotseek-indexing-collectionsReadFailed = Не удалось прочитать выбранные коллекции ({ $count }). Повторите попытку позже.
+
+zotseek-indexing-scopeCollection = коллекции «{ $name }»
+
+zotseek-indexing-configChangeChunkReason = · Предел числа фрагментов увеличен
+
+zotseek-indexing-configChangeReason = · Настройки индекса изменились
+
+zotseek-indexing-configChangeMixed = В области «{ $scope }» требуется обработать заново { $rebuild } элементов. Для { $reuse } можно сохранить прежний индекс.
+
+zotseek-indexing-configChangeReprocess = В области «{ $scope }» требуется обработать заново { $rebuild } элементов.
+
+zotseek-indexing-configChangeReuse = В области «{ $scope }» { $reuse } элементов сохранят прежний индекс без повторной обработки.
+
+zotseek-indexing-configChangeFollowup = «Проверить и обновить индекс» также индексирует новые элементы и удаляет записи индекса для удалённых или исключённых элементов.
+
+zotseek-indexing-strategyUpdateSelected = Из выбранных элементов { $count } используют старую стратегию и могут быть обновлены.
+
+zotseek-indexing-strategyUpdatePreserve = ZotSeek обрабатывает элементы по одному и заменяет старый индекс после успеха. До этого по нему можно искать. При отсутствии текста PDF старый индекс сохраняется.
+
+zotseek-indexing-resultChecked = Проверено элементов: { $count }
+
+zotseek-indexing-resultNew = Создано индексов: { $count }
+
+zotseek-indexing-resultUpdated = Обновлено существующих индексов: { $count }
+
+zotseek-indexing-resultRemoved = Удалено записей индекса: { $count }
+
+zotseek-indexing-resultFailed = Элементов с ошибками: { $count }
+
+zotseek-indexing-resultExcludedBooks = Книг исключено текущими настройками: { $count }.
+
+zotseek-indexing-truncationAdvice = Чтобы индексировать больше текста, увеличьте предел числа фрагментов и обновите индекс.
+
+zotseek-indexing-incompleteTitle = Индексация { $count } элементов не завершена
+
+zotseek-indexing-reasonSeparator = { ", " }
+
+zotseek-indexing-failureCount = { $reason }: { $count }
+
+zotseek-indexing-failure-no-text = Нет пригодного текста
+
+zotseek-indexing-failure-embedding = Ошибка вычисления векторов
+
+zotseek-indexing-failure-storage = Ошибка сохранения индекса
+
+zotseek-indexing-failure-preserved = Сохранён старый индекс
+
+zotseek-indexing-failure-other = Индексация не завершена
+
+zotseek-pref-indexActivity =
+    .label = Журнал задач
+
+zotseek-indexing-activityTitle = ZotSeek · Журнал задач
+
+zotseek-indexing-activityOpenTask = Открыть журнал
+
+zotseek-indexing-activityEmpty = Недавних задач индексации нет.
+
+zotseek-indexing-activityReadError = Не удалось открыть журнал задач.
+
+zotseek-indexing-activitySaved = Индекс сохранён или обновлён
+
+zotseek-indexing-activityInterrupted = Индексация прервана.
+
+zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
+
+zotseek-indexing-activityCounts = Проверено: { $checked }, сохранено или обновлено: { $saved }, ошибок: { $failed }, удалено: { $removed }.
+
+zotseek-indexing-activityKind-update = Обновление индекса
+
+zotseek-indexing-activityKind-rebuild = Перестроение индекса
+
+zotseek-indexing-activityKind-startup = Проверка при запуске
+
+zotseek-indexing-activityKind-strategy = Обновление стратегии разбиения
+
+zotseek-indexing-removeConfirmTitle = Удаление индексов ZotSeek
+
+zotseek-indexing-removeConfirmButton = Удалить индексы
+
+zotseek-indexing-removeConfirmMessage = Выбрано { $selected } элементов, из них проиндексировано { $indexed }. Индексы ZotSeek для этих { $indexed } элементов будут удалены у всех моделей.
+
+zotseek-indexing-removeResult = Удалены индексы элементов: { $count }
+
+zotseek-indexing-removeNotIndexed = Элементов, у которых не было индекса: { $count }
+
+zotseek-pref-purgeOrphansTitle = Очистка осиротевших индексов
+
+zotseek-pref-purgeOrphansConfirm = Очистить
+
+zotseek-pref-purgeOrphansMessage = Будут навсегда удалены { $count } записей индекса ZotSeek, которым не соответствуют публикации.
+
+zotseek-pref-purgeOrphansResult = Удалено осиротевших записей: { $count }.
+
+zotseek-pref-purgeOrphansError = Не удалось очистить осиротевшие индексы.
+
+zotseek-pref-compactionError = Не удалось сжать базу данных. Повторите попытку позже.
+
+zotseek-pref-compactionResult = Размер уменьшен с { $before } МБ до { $after } МБ. Освобождено { $saved } МБ.
+
+zotseek-pref-modelBuildCloudTitle = ZotSeek · Создание индекса для облачной модели
+
+zotseek-pref-modelBuildLocalTitle = ZotSeek · Создание индекса для локальной модели
+
+zotseek-pref-modelFillCloudTitle = ZotSeek · Дополнение индекса облачной модели
+
+zotseek-pref-modelFillLocalTitle = ZotSeek · Дополнение индекса локальной модели
+
+zotseek-pref-modelBuildCloud = Создать в облаке
+
+zotseek-pref-modelBuildLocal = Создать индекс
+
+zotseek-pref-modelFillCloud = Дополнить в облаке
+
+zotseek-pref-modelFillLocal = Дополнить индекс
+
+zotseek-pref-modelBuildLater = Пока не создавать
+
+zotseek-pref-modelFillLater = Пока не дополнять
+
+zotseek-pref-modelCoveragePreserve = Новая модель выбрана. Индексы прежней модели сохраняются.
+
+zotseek-pref-modelCoverageEmpty = Ни у одной из { $total } проиндексированных публикаций нет индекса новой модели.
+
+zotseek-pref-modelCoveragePartial = У { $missing } из { $total } проиндексированных публикаций нет индекса новой модели.
+
+zotseek-pref-modelCoverageBuild = ZotSeek проиндексирует подходящие по настройкам публикации в фоновом режиме.
+
+zotseek-pref-modelCoverageFill = ZotSeek дополнит индекс подходящих публикаций в фоновом режиме.
+
+zotseek-pref-modelCoverageCloud = ZotSeek отправит необходимый текст поставщику { $provider } в фоновом режиме. Поставщик может взимать плату.
+
+zotseek-pref-modelCoverageStartError = Не удалось начать индексацию. Откройте настройки ZotSeek снова и повторите попытку.
+
+zotseek-pref-removeModel = Удалить модель
+
+zotseek-pref-removeModelMessage =
+    При удалении { $model } будут удалены:
+
+    · Загруженные файлы модели
+    · Индексы ZotSeek, созданные этой моделью во всех библиотеках
+
+zotseek-indexing-similarUnindexedTitle = ZotSeek · Элемент не проиндексирован
+
+zotseek-indexing-similarUnindexedMessage =
+    У «{ $title }» нет индекса текущей модели.
+
+    После индексации ZotSeek продолжит поиск похожих публикаций.
+
+zotseek-indexing-similarIndexNow = Индексировать сейчас
+
+zotseek-indexing-similarCloud = ZotSeek отправит текст для вычисления векторов поставщику { $provider }. Поставщик может взимать плату.
+
+zotseek-brief-existing-note-continue = Продолжить
+
+zotseek-brief-generation-confirm-count = Будут созданы краткие обзоры для { $count } публикаций.
+
+zotseek-brief-generation-confirm-with-notes = Будут созданы краткие обзоры для { $count } публикаций. У { $notes } уже есть заметки для чтения.
+
+zotseek-brief-generation-confirm-details =
+    ZotSeek отправит заголовки, аннотации и текст страниц PDF поставщику { $provider } (модель: { $model }). Оценка: { $inputTokens } входных токенов, до { $outputTokens } выходных токенов за запрос и не менее { $requests } запросов.
+
+    Ваш аккаунт может быть тарифицирован. Сумма определяется счётом поставщика.
+
+zotseek-pref-brief-test-confirm = Начать проверку
+
+zotseek-pref-brief-reset-confirm = Восстановить встроенные инструкции
+
+zotseek-brief-summary-with-cancelled = Создано: { $success }, ошибок: { $failed }, пропущено: { $skipped }, отменено: { $cancelled }.
+
+zotseek-brief-usage-detail-line = { $details }.
+
+zotseek-brief-usage-none = Поставщик не вернул сведения об использовании токенов. Стоимость указана в его счёте.
+
+zotseek-brief-cannot-start-title = ZotSeek · Создание кратких обзоров
+
+zotseek-pref-cloudApiKeyAccept = ОК
+
+zotseek-pref-cloudEndpointApprovalRequired = Сначала подтвердите текущий URL облачного сервиса в настройках ZotSeek.

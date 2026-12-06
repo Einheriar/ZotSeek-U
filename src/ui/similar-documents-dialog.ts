@@ -9,7 +9,7 @@ import { searchEngine, SearchResult } from '../core/search-engine';
 import { Logger } from '../utils/logger';
 import { getZotero } from '../utils/zotero-helper';
 import { getString } from '../utils/locale';
-import { exportItemsToNewCollection } from './collection-export';
+import { exportItemsToNewCollection, formatCollectionExportStatus } from './collection-export';
 import { showServerModelConfigurationPromptIfNeeded } from './server-model-prompt';
 import {
   normalizeMinSimilarityPercent,
@@ -347,13 +347,7 @@ class SimilarDocumentsDialog {
         logger: this.logger,
       });
       if (summary === null) return;
-      const base = getString('export-statusExported',
-        { count: summary.addedCount, name: summary.collectionName });
-      const full = summary.skippedCount > 0
-        ? getString('export-statusExportedSkipped',
-            { count: summary.addedCount, name: summary.collectionName, skipped: summary.skippedCount })
-        : base;
-      this.setStatus(full, 'success');
+      this.setStatus(formatCollectionExportStatus(summary), 'success');
     } catch (error: any) {
       const msg = error?.message || error?.toString() || 'Unknown error';
       this.logger.error(`Export to collection failed: ${msg}`);

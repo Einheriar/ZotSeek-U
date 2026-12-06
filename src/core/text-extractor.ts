@@ -8,6 +8,7 @@
  */
 
 import { Logger } from '../utils/logger';
+import { MAX_CHUNKS_PER_PAPER_BOUNDS } from '../utils/numeric-preferences';
 import {
   PdfIndexTextSource,
   RequestedPdfLookupErrorCode,
@@ -23,9 +24,11 @@ import {
   chunkNoteTexts,
   combineFullModeChunks,
   estimateCloudTokens,
+  FULL_MODE_NOTE_CHUNK_LIMIT,
   getChunkOptionsFromPrefs,
   getItemChunkLimit,
-  getIndexingMode
+  getIndexingMode,
+  usesBookChunkLimit,
 } from '../utils/chunker';
 import { noteHTMLToStructuredText, StructuredNoteText } from '../utils/note-text';
 import { TextSourceType } from './vector-store-sqlite';
@@ -62,6 +65,7 @@ export interface ExtractedChunks {
   // Indexing status — populated from the chunker so callers can detect
   // when the maxChunksPerPaper limit cut off content from a long paper.
   wasTruncated: boolean;
+  canRaiseChunkLimit?: boolean;
   pagesIndexed: number;
   pagesTotal: number;
   /** PDF outcome from this extraction, used by automatic replacement. */
@@ -273,6 +277,7 @@ export class TextExtractor {
 
       let chunks: Chunk[];
       let wasTruncated = false;
+      let adjustableTruncation = false;
       let pagesIndexed = 0;
       let pagesTotal = 0;
 
@@ -487,6 +492,10 @@ export class TextExtractor {
 
         chunks = combinedResult.chunks;
         wasTruncated = combinedResult.wasTruncated;
+        const includedNotes = chunks.filter(chunk => chunk.type === 'note').length;
+        adjustableTruncation = pdfResult.wasTruncated
+          || pdfChunks.length > indexedPdfChunks.length
+          || includedNotes < Math.min(FULL_MODE_NOTE_CHUNK_LIMIT, notesResult.chunks.length + Number(notesResult.wasTruncated));
         pagesIndexed = indexedPdfChunks.length > 0
           ? combinedResult.pagesIndexed
           : 0;
@@ -522,6 +531,7 @@ export class TextExtractor {
 
         chunks = [...summaryResult.chunks, ...notesResult.chunks];
         wasTruncated = summaryResult.wasTruncated || notesResult.wasTruncated;
+        adjustableTruncation = wasTruncated;
         pagesIndexed = 0;
         pagesTotal = 0;
       } else {
@@ -530,6 +540,7 @@ export class TextExtractor {
         const result = chunkDocumentEx(title, metadataBody, null, indexingMode, chunkOptions);
         chunks = result.chunks;
         wasTruncated = result.wasTruncated;
+        adjustableTruncation = wasTruncated;
         pagesIndexed = result.pagesIndexed;
         pagesTotal = result.pagesTotal;
       }
@@ -569,6 +580,9 @@ export class TextExtractor {
         chunks,
         contentHash,
         wasTruncated,
+        canRaiseChunkLimit: adjustableTruncation
+          && !usesBookChunkLimit(item.itemType)
+          && (chunkOptions.maxChunks ?? 0) < MAX_CHUNKS_PER_PAPER_BOUNDS.max,
         pagesIndexed,
         pagesTotal,
         ...(pdfDiagnostic ? { pdfDiagnostic } : {}),

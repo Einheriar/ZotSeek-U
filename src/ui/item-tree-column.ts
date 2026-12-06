@@ -334,7 +334,9 @@ export class ItemTreeIndexColumn {
       timestampOutdated,
       truncated: baseState === 'partial',
     });
-    return GLYPHS[state];
+    return state === 'outdated' && baseState === 'partial'
+      ? GLYPHS.outdated + ' ' + GLYPHS.partial
+      : GLYPHS[state];
   }
 
   /**

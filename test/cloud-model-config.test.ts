@@ -385,6 +385,26 @@ describe('cloud model configuration', () => {
     assert.equal(hasCurrentCloudConsent('alibaba-bailian'), true);
   });
 
+  test('requires fresh custom consent for the exact request endpoint', () => {
+    const stub: ZoteroStub = (globalThis as any).Zotero;
+    const provider = 'custom-openai-compatible';
+    const configure = (baseUrl: string) => setCloudModelSettings({
+      provider, baseUrl, modelName: 'fixture', dimensions: 4, maxInputTokens: 2048, batchSize: 1,
+    });
+    const first = configure('https://example.test/v1/');
+    stub.prefs.set('zotseek.cloud.consentVersion.custom-openai-compatible', 1);
+    assert.equal(hasCurrentCloudConsent(provider), false);
+    recordCurrentCloudConsent(provider, first);
+    assert.equal(hasCurrentCloudConsent(provider), true);
+    configure('https://EXAMPLE.test:443/v1');
+    assert.equal(hasCurrentCloudConsent(provider), true);
+    const changed = configure('https://example.test/v2');
+    assert.equal(hasCurrentCloudConsent(provider), false);
+    recordCurrentCloudConsent(provider, changed);
+    assert.equal(hasCurrentCloudConsent(provider), true);
+    assert.equal(hasCurrentCloudConsent(provider, first), false);
+  });
+
   test('clears only the changed provider verification when its settings change', () => {
     setCloudModelSettings({ provider: 'openai', modelName: 'text-embedding-3-small', dimensions: 1536 });
     setCloudConnectionVerified(true, 'openai');

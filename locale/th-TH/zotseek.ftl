@@ -41,11 +41,24 @@ zotseek-pref-cloudInvalidConfig = Invalid Cloud configuration: { $error }
 zotseek-pref-cloudSecureStorageError = Secure credential storage failed: { $error }
 zotseek-pref-cloudApiKeyPromptTitle = Set Cloud API Key
 zotseek-pref-cloudApiKeyPromptMessage = Paste your { $provider } API Key. It will be encrypted using Zotero secure credential storage and will not be written to preferences, configuration files, or logs.
-zotseek-pref-cloudRemoveApiKeyTitle = Remove Cloud API Key
-zotseek-pref-cloudRemoveApiKeyMessage = Remove the saved Cloud API Key? If Cloud is active, ZotSeek will switch back to the built-in E5 model.
-zotseek-pref-cloudConsentTitle = Send embedding content to a Cloud provider?
-zotseek-pref-cloudConsentMessage = When Cloud is selected, ZotSeek sends content included by the current indexing mode and every semantic or Hybrid query to { $provider }. You must provide your own API Key (BYOK). The provider may charge your account; all fees are paid only to the provider. ZotSeek does not charge, receive a share, or participate in billing. A connection test sends fixed probe text and may also incur a very small provider charge. Continue?
-zotseek-pref-cloudConsentCustomMessage = You selected a custom OpenAI-compatible provider. ZotSeek will send your API Key, the content included by the current indexing mode, and every semantic or Hybrid query to the endpoint you configured. ZotSeek cannot verify how that service stores or uses your data. You are responsible for the endpoint, model, and dimensions you configured. Continue?
+zotseek-pref-cloudRemoveApiKeyTitle = ZotSeek · ลบคีย์ Cloud API
+zotseek-pref-cloudRemoveApiKeyMessage =
+    ระบบจะลบคีย์ Cloud API ที่บันทึกไว้ในเครื่องนี้
+
+    หากกำลังใช้โมเดลคลาวด์ ZotSeek จะกลับไปใช้โมเดล E5 ในตัว ดัชนีคลาวด์ที่สร้างไว้จะยังคงอยู่
+
+    งานสร้างสรุปวรรณกรรมที่กำลังทำอยู่จะถูกยกเลิก
+zotseek-pref-cloudConsentTitle = ZotSeek · เปิดใช้โมเดลคลาวด์
+zotseek-pref-cloudConsentMessage =
+    ZotSeek จะส่งข้อความสำหรับทำดัชนีและคำค้นหาเชิงความหมายหรือแบบผสมไปยัง { $provider }
+
+    ต้องใช้คีย์ API ของคุณเอง { $provider } อาจเรียกเก็บเงิน ส่วน ZotSeek ไม่เรียกเก็บเงิน การทดสอบการเชื่อมต่อส่งเพียงข้อความที่กำหนดไว้และอาจมีค่าใช้จ่ายเล็กน้อย
+zotseek-pref-cloudConsentCustomMessage =
+    ZotSeek จะส่งคีย์ API ข้อความสำหรับทำดัชนี และคำค้นหาเชิงความหมายหรือแบบผสมไปยังที่อยู่นี้:
+
+    { $endpoint }
+
+    ZotSeek ไม่สามารถตรวจสอบวิธีจัดการข้อมูลของบริการนี้ได้ การทดสอบการเชื่อมต่อใช้เพียงข้อความที่กำหนดไว้ ผู้ให้บริการอาจเรียกเก็บเงิน
 zotseek-pref-cloudRegion = Bailian Region
 zotseek-pref-cloudRegionCn = Mainland China
 zotseek-pref-cloudRegionIntl = International
@@ -89,8 +102,8 @@ zotseek-pref-autoCompact =
     .label = บีบอัดโดยอัตโนมัติเมื่อ Zotero ไม่ทำงาน
 zotseek-pref-autoCompactDesc = ต้องใช้ Zotero 10 ขึ้นไป จะทำงานเมื่อมีพื้นที่ที่เรียกคืนได้อย่างมีนัยสำคัญและไม่มีการจัดทำดัชนีอยู่
 zotseek-pref-indexModeMismatch = โหมดดัชนีไม่ตรงกัน
-zotseek-pref-indexModeMismatchDesc = ดัชนีของคุณสร้างด้วยโหมด { $indexedMode } แต่การตั้งค่าปัจจุบันคือ { $currentMode }
-zotseek-pref-indexModeMismatchAction = คลิก “ตรวจสอบและอัปเดตดัชนี” ด้านล่างเพื่อใช้โหมดใหม่ ZotSeek จะใช้เวกเตอร์ที่เข้ากันได้ซ้ำและคำนวณเฉพาะส่วนที่ขาด โดยยังเลือก “สร้างดัชนีใหม่” ได้
+zotseek-pref-indexModeMismatchDesc = ดัชนีเดิมสร้างด้วยโหมด “{ $indexedMode }” ส่วนการตั้งค่าปัจจุบันเป็นโหมด “{ $currentMode }”
+zotseek-pref-indexModeMismatchAction = คลิก “ตรวจสอบและอัปเดตดัชนี” ด้านล่างเพื่ออัปเดตดัชนีเดิมด้วยโหมด { $currentMode }
 zotseek-pref-indexingMode = โหมดการจัดทำดัชนี
 zotseek-pref-abstractOnly = เฉพาะบทคัดย่อ
 zotseek-pref-abstractOnlyMenu =
@@ -146,8 +159,11 @@ zotseek-pref-modelStatusBundled = ในตัว
 zotseek-pref-modelStatusInstalled = ติดตั้งแล้ว
 zotseek-pref-modelStatusDownload = ต้องดาวน์โหลด · ประมาณ { $size } MB
 zotseek-pref-modelMultilingual = หลายภาษา
-zotseek-modelDownloadChoiceTitle = ติดตั้งโมเดล embedding
-zotseek-modelDownloadChoiceMessage = ยังไม่ได้ติดตั้ง { $model } การดาวน์โหลดอัตโนมัติจะรับข้อมูลประมาณ { $size } MB จาก huggingface.co เพียงครั้งเดียวและเก็บไว้ในคอมพิวเตอร์เครื่องนี้ ZotSeek จะไม่ส่งไลบรารี Zotero ของคุณไปยัง Hugging Face
+zotseek-modelDownloadChoiceTitle = ZotSeek · ติดตั้งโมเดลในเครื่อง
+zotseek-modelDownloadChoiceMessage =
+    ยังไม่ได้ติดตั้ง { $model } การดาวน์โหลดอัตโนมัติจะบันทึกไฟล์โมเดลจาก Hugging Face ขนาดประมาณ { $size } MB ลงในเครื่องนี้
+
+    จะไม่มีการส่งเนื้อหาจากคลัง Zotero ระหว่างดาวน์โหลด
 zotseek-modelDownloadAutomatic = ดาวน์โหลดอัตโนมัติ (แนะนำ)
 zotseek-modelDownloadManual = ดาวน์โหลดด้วยตนเอง
 zotseek-modelDownloadCancel = ยกเลิก
@@ -182,15 +198,14 @@ zotseek-pref-serverConfigLoaded = กำหนดค่า Local Server ({ $mode
 zotseek-pref-serverConfigNone = Local Server (NONE): ไม่ได้กำหนดค่าโมเดล Local Server เลือก Local Server ในเมนูโมเดลเพื่อดูคำแนะนำการตั้งค่า
 zotseek-pref-serverConfigErrors = Local Server (UNKNOWN): พบข้อผิดพลาดในการกำหนดค่า { $errors } รายการ ตรวจสอบ ID โมเดล URL บริการ loopback ขนาดเวกเตอร์ งบประมาณโทเค็น และคำนำหน้าคิวรี/เอกสารในเทมเพลต
 zotseek-pref-serverModelIncomplete = ข้อมูลโมเดล Local Server ไม่ครบถ้วน กำหนดค่าเทมเพลต JSON แล้วเริ่ม Zotero ใหม่
-zotseek-serverConfigRequiredTitle = ต้องกำหนดค่าโมเดล Local Server
-zotseek-serverConfigRequiredMessage = เลือก Local Server ({ $state }) แล้ว แต่ข้อมูลโมเดลไม่ครบถ้วน ZotSeek จะเก็บตัวเลือกนี้ไว้ แต่ยังจัดทำดัชนีหรือค้นหาเชิงความหมายไม่ได้
-
-    แก้ไข: { $path }
-
-    บันทึกไฟล์แล้วเริ่ม Zotero ใหม่
+zotseek-serverConfigRequiredTitle = ตั้งค่า Local Server
+zotseek-serverConfigRequiredMessage =
+    เลือก Local Server แล้ว ระบบจะเริ่มทำดัชนีและค้นหาเชิงความหมายได้เมื่อตั้งค่าเสร็จ การค้นหาคำสำคัญยังใช้งานได้
 
     { $guidance }
-zotseek-serverConfigMissingEntry = ตั้งค่าฟิลด์ “model” ของเทมเพลตให้เป็นออบเจ็กต์โมเดล Local Server ที่ครบถ้วนหนึ่งรายการ
+
+    ไฟล์การตั้งค่า: { $path }
+zotseek-serverConfigMissingEntry = กรอกช่อง model ในไฟล์การตั้งค่า บันทึก แล้วเริ่ม Zotero ใหม่
 zotseek-serverConfigInvalidEntry = เทมเพลตมีข้อผิดพลาดในการกำหนดค่า { $errors } รายการ ใช้ตัวอย่างในเทมเพลตเพื่อกรอก ID โมเดล URL บริการ loopback ขนาดเวกเตอร์ งบประมาณโทเค็น และคำนำหน้าคิวรี/เอกสารให้ครบ
 zotseek-serverConfigOpenLocation = เปิดตำแหน่งไฟล์
     .label = เปิดตำแหน่งไฟล์
@@ -371,9 +386,11 @@ zotseek-similar-searchFailed = ค้นหาล้มเหลว: { $error }
 zotseek-indexing-title = การจัดทำดัชนี ZotSeek
 zotseek-indexing-clearTitle = กำลังล้างดัชนี ZotSeek
 zotseek-indexing-clearConfirmTitle = ล้างดัชนี ZotSeek
-zotseek-indexing-clearConfirmMsg = การดำเนินการนี้จะลบ embedding ที่จัดเก็บไว้ทั้งหมด คุณจะต้องจัดทำดัชนีไลบรารีใหม่
+zotseek-indexing-clearConfirmMsg =
+    · การดำเนินการนี้จะล้างดัชนี ZotSeek ของทุกคลังและทุกโมเดล
+    ต้องทำดัชนีคลังใหม่เพื่อใช้การค้นหาของ ZotSeek อีกครั้ง
 
-    ดำเนินการต่อหรือไม่?
+    เอกสาร PDF โน้ต และแคช OCR ใน Zotero จะยังคงอยู่
 zotseek-indexing-clearConfirmButton = ล้างดัชนี
 zotseek-indexing-initStorage = กำลังเริ่มต้นพื้นที่จัดเก็บ…
 zotseek-indexing-deletingAll = กำลังลบ embedding ทั้งหมด…
@@ -386,32 +403,34 @@ zotseek-indexing-rebuildConfirmTitle = สร้างดัชนี ZotSeek �
 zotseek-indexing-rebuildConfirmMsg = ระบบจะล้างดัชนีของโมเดลปัจจุบันในคลังส่วนตัวและคลังกลุ่มทั้งหมดก่อน แล้วสร้างดัชนีใหม่ให้ประมาณ { $count } รายการใน { $scope } ดัชนีของโมเดลอื่นจะยังคงอยู่
 zotseek-indexing-rebuildOcrNotice = การสร้างดัชนีเนื้อหาเต็มใหม่จะอ่านข้อความจากไฟล์ PDF ตามค่าเริ่มต้น ข้อความจากแคช OCR ที่เพิ่มเองอาจหายไปจากผลค้นหาของ ZotSeek แม้แคชและไฟล์สำรองจะยังอยู่
 zotseek-indexing-rebuildConfirmButton = สร้างดัชนีใหม่
-zotseek-indexing-strategyUpdateTitle = วิธีแบ่งข้อความสำหรับดัชนีได้รับการอัปเดต
-zotseek-indexing-strategyUpdateMessage = มีรายการที่อัปเดตดัชนีได้ { $count } รายการใน { $scope } ดัชนีเดิมของแต่ละรายการจะถูกแทนที่เมื่ออัปเดตสำเร็จ ดัชนีที่มีอยู่ยังค้นหาได้
+zotseek-indexing-strategyUpdateTitle = ZotSeek · อัปเดตวิธีแบ่งข้อความสำหรับดัชนีแล้ว
+zotseek-indexing-strategyUpdateMessage = ใน { $scope } มี { $count } รายการที่ใช้วิธีแบ่งข้อความเดิมและอัปเดตได้
 zotseek-indexing-strategyUpdateButton = อัปเดตดัชนี
-zotseek-indexing-strategyUpdateCloud = ระบบจะส่งข้อความไปยังผู้ให้บริการคลาวด์ที่ตั้งไว้และอาจมีค่าบริการ
-zotseek-indexing-strategyUpdateResult = อัปเดตแล้ว { $updated } รายการ คงดัชนีเดิมไว้ { $remaining } รายการ
-zotseek-indexing-strategyUpdateUnavailable = ไม่พบรายการที่ยืนยันว่าอัปเดตได้ในขอบเขตที่เลือก ดัชนีเดิมยังค้นหาได้
-zotseek-indexing-strategyUpdateBlocked = ใช้ “ตรวจสอบและอัปเดตดัชนี” ในการตั้งค่าเพื่ออัปเดตดัชนีเดิม
+zotseek-indexing-strategyUpdateCloud = ZotSeek จะส่งข้อความที่เกี่ยวข้องไปยัง { $provider } ผู้ให้บริการอาจเรียกเก็บเงิน
+zotseek-indexing-strategyUpdateResult = ประมวลผล { $processed } รายการ อัปเดตดัชนี { $updated } รายการ และเก็บดัชนีเดิม { $kept } รายการ
+zotseek-indexing-strategyUpdateUnavailable = ไม่พบดัชนีเดิมที่อัปเดตได้ในขอบเขตปัจจุบัน
+zotseek-indexing-strategyUpdateBlocked =
+    · พบดัชนีเดิมที่ยังไม่ได้ประมวลผล
+    กำลังทำดัชนีอยู่ โปรดลองใหม่ภายหลัง
 zotseek-indexing-rebuildingTitle = กำลังสร้างดัชนี ZotSeek ใหม่
 zotseek-indexing-clearingExisting = กำลังล้างดัชนีที่มีอยู่…
 zotseek-indexing-existingCleared = ✓ ล้างดัชนีของโมเดลปัจจุบันแล้ว
 zotseek-indexing-loading = กำลังโหลด…
-zotseek-indexing-alreadyInProgress = กำลังจัดทำดัชนีอยู่แล้ว…
+zotseek-indexing-alreadyInProgress = กำลังทำดัชนีอยู่ โปรดรอให้งานปัจจุบันเสร็จแล้วลองใหม่
 zotseek-indexing-selectItems = โปรดเลือกรายการที่จะจัดทำดัชนี
 zotseek-indexing-selectCollection = โปรดเลือกคอลเลกชันก่อน
 
     (คลิกคอลเลกชันในแถบด้านซ้าย)
-zotseek-indexing-emptyCollection = คอลเลกชัน “{ $name }” ไม่มีรายการให้จัดทำดัชนี
-zotseek-indexing-emptyCollections = คอลเลกชันที่เลือก { $count } คอลเลกชันไม่มีรายการให้จัดทำดัชนี
+zotseek-indexing-emptyCollection = คอลเลกชัน “{ $name }” ไม่มีเอกสาร
+zotseek-indexing-emptyCollections = คอลเลกชันที่เลือกทั้ง { $count } แห่งไม่มีเอกสาร
 zotseek-indexing-updateTitle = ZotSeek - ตรวจสอบและอัปเดตดัชนี
 zotseek-indexing-updateConfirmMsg = ตรวจสอบและอัปเดตดัชนีสำหรับ { $scope } หรือไม่? ZotSeek จะเพิ่มรายการที่ขาดหาย อัปเดตรายการที่เมทาดาทา โน้ต หรือการตั้งค่าการจัดทำดัชนีเปลี่ยนแปลง ข้ามรายการที่ไม่เปลี่ยนแปลง และลบระเบียนของรายการที่ลบจาก Zotero หรือถูกยกเว้นตามกฎการจัดทำดัชนี การเปลี่ยนการตั้งค่าการจัดทำดัชนีอาจคำนวณรายการเดิมใหม่ด้วยการตั้งค่าปัจจุบัน
-zotseek-indexing-updateConfirmButton = ตรวจสอบและอัปเดต
+zotseek-indexing-updateConfirmButton = ตรวจสอบและอัปเดตดัชนี
 zotseek-indexing-confirmCancel = ยกเลิก
 zotseek-indexing-scopeUser = ไลบรารีส่วนตัวของคุณ
 zotseek-indexing-scopeAll = ไลบรารีทั้งหมดของคุณ (ส่วนตัว + กลุ่ม)
 
-zotseek-indexing-configChangeTitle = ZotSeek - การตั้งค่าดัชนีเปลี่ยนแปลง
+zotseek-indexing-configChangeTitle = ZotSeek · การตั้งค่าดัชนีเปลี่ยนไป
 zotseek-indexing-configChangeMessage =
     ต้องอัปเดตบันทึกการตั้งค่าของรายการที่มีดัชนีแล้ว { $affected } รายการใน { $scope }
     { $rebuildRequired ->
@@ -422,9 +441,14 @@ zotseek-indexing-configChangeMessage =
 zotseek-indexing-configChangeLater = ภายหลัง
 
 # Auto-resume prompt shown at startup when a previous bulk-index run was interrupted.
-zotseek-resume-title = ZotSeek - ดำเนินการจัดทำดัชนีต่อ
-zotseek-resume-message = การจัดทำดัชนีก่อนหน้านี้ถูกขัดจังหวะ ZotSeek จะตรวจสอบรายการทั้งหมด { $count } รายการอีกครั้งใน { $scope } และดำเนินการอัปเดตที่ยังไม่เสร็จหรือมีข้อผิดพลาดต่อ รายการที่เป็นปัจจุบันแล้วจะถูกข้าม หากยกเลิก การบำรุงรักษาดัชนีอัตโนมัติจะถูกข้ามในการเริ่มต้นครั้งนี้ด้วย ดำเนินการต่อทันทีหรือไม่?
-zotseek-resume-confirm = ดำเนินการจัดทำดัชนีต่อ
+zotseek-resume-title = ZotSeek · ทำดัชนีต่อ
+zotseek-resume-message =
+    · การทำดัชนีครั้งก่อนหยุดกลางคัน
+
+    เมื่อคลิก “ทำดัชนีต่อ” ZotSeek จะตรวจสอบ { $count } รายการใน { $scope } แล้วประมวลผลเฉพาะรายการที่ยังไม่เสร็จหรือต้องอัปเดต
+
+    หากคลิก “ภายหลัง” หรือปิดหน้าต่าง ZotSeek จะถามอีกครั้งเมื่อเปิด Zotero ครั้งถัดไป
+zotseek-resume-confirm = ทำดัชนีต่อ
 zotseek-resume-scopeLibrary = ไลบรารีของคุณ
 zotseek-resume-scopeUserLibrary = ไลบรารีส่วนตัวของคุณ
 zotseek-resume-scopeCollection = คอลเลกชัน “{ $name }”
@@ -498,7 +522,7 @@ zotseek-export-ok =
 zotseek-export-cancel =
     .label = ยกเลิก
 zotseek-export-itemcountSimple = { $count } รายการ → { $destination }
-zotseek-export-itemcountFiltered = { $kept } จาก { $total } รายการ → { $destination } (ข้าม: { $reasons })
+zotseek-export-itemcountFiltered = จะบันทึก { $kept } จาก { $total } รายการลงใน “{ $destination }” ข้ามรายการเนื่องจาก: { $reasons }
 zotseek-export-reasonOtherLibrary = { $count } รายการอยู่ในไลบรารีอื่น
 zotseek-export-reasonDeleted = ลบแล้ว { $count } รายการ
 zotseek-export-itemcountEmpty = ไม่มีรายการให้เพิ่ม
@@ -576,22 +600,25 @@ zotseek-pref-brief-status-failed = สร้างบทสรุปไม่ส
 zotseek-pref-brief-settings-saved = บันทึกการตั้งค่าบทสรุปแล้ว
 zotseek-pref-brief-cancelling = กำลังยกเลิกการสร้างบทสรุป…
 zotseek-pref-brief-consent-title = อนุญาตให้สร้างบทสรุปวรรณกรรมหรือไม่
-zotseek-pref-brief-test-consent-title = ทดสอบการเชื่อมต่อบทสรุปวรรณกรรมหรือไม่
-zotseek-pref-brief-test-consent-message = การทดสอบนี้ส่งเฉพาะข้อความทดสอบคงที่ไปยัง { $provider } และอาจมีค่าใช้จ่าย API เล็กน้อย โดยไม่ส่งบทความ โน้ต หรือเส้นทางไฟล์ ดำเนินการต่อหรือไม่
+zotseek-pref-brief-test-consent-title = ZotSeek · ทดสอบการเชื่อมต่อสำหรับสรุปวรรณกรรม
+zotseek-pref-brief-test-consent-message = ZotSeek จะส่งเพียงข้อความทดสอบที่กำหนดไว้ไปยัง { $provider } อาจมีค่าบริการ API เล็กน้อย
 zotseek-pref-brief-consent-message = เพื่อสร้างบทสรุป ZotSeek จะส่งชื่อเรื่อง บทคัดย่อ และข้อความจากหน้า PDF ของบทความไปยัง { $provider } เมื่อสร้างเทมเพลตพรอมต์ ระบบจะส่งเทมเพลตสองชุดและคำตอบจากแบบฟอร์มของคุณ บัญชี BYOK ของคุณอาจมีค่าใช้จ่าย และการทดสอบการเชื่อมต่อก็อาจมีค่าใช้จ่ายเล็กน้อย ดำเนินการต่อหรือไม่
 zotseek-pref-brief-testing = กำลังทดสอบการเชื่อมต่อ…
 zotseek-pref-brief-test-failed = ทดสอบการเชื่อมต่อไม่สำเร็จ: { $error }
 zotseek-pref-brief-connection-required = ยืนยันการเชื่อมต่อก่อนสร้างบทสรุป
 zotseek-pref-brief-import-failed = นำเข้าพรอมต์ไม่สำเร็จ: { $error }
-zotseek-pref-brief-reset-title = เรียกคืนพรอมต์ในตัวหรือไม่
-zotseek-pref-brief-reset-message = พรอมต์ที่กำหนดเองจะถูกแทนที่ด้วยพรอมต์ในตัว ดำเนินการต่อหรือไม่
+zotseek-pref-brief-reset-title = ZotSeek · คืนค่าพรอมต์ในตัว
+zotseek-pref-brief-reset-message =
+    พรอมต์สำหรับบทความทั่วไปและสำหรับบทความทบทวนหรือทฤษฎีจะกลับไปใช้ฉบับในตัวทั้งสองชุด
+
+    ไฟล์ต้นฉบับที่นำเข้าและไฟล์ที่ดาวน์โหลดไว้จะยังคงอยู่
 zotseek-pref-brief-reset-done = เรียกคืนพรอมต์ในตัวแล้ว
 
 ## Literature brief menu and runtime status
 
 zotseek-menu-generateBrief = สร้างบทสรุปวรรณกรรม
 zotseek-brief-disabled = ปิดใช้บทสรุปวรรณกรรมแล้ว
-zotseek-brief-busy = งานบทสรุปวรรณกรรมอื่นกำลังทำงานอยู่
+zotseek-brief-busy = งานสร้างสรุปวรรณกรรมกำลังดำเนินอยู่ โปรดรอให้งานเสร็จแล้วลองใหม่
 zotseek-brief-connection-required = ยืนยันการเชื่อมต่อบทสรุปวรรณกรรมก่อนสร้าง
 zotseek-brief-start-failed = เริ่มสร้างบทสรุปวรรณกรรมไม่สำเร็จ: { $error }
 zotseek-brief-cancelling = กำลังยกเลิกการสร้างบทสรุปวรรณกรรม…
@@ -603,29 +630,29 @@ zotseek-brief-progress-active = กำลังประมวลผล: { $titl
 zotseek-brief-progress-latest = { $title }: { $status }
 zotseek-brief-progress-latest-with-reason = { $title }: { $status } ({ $reason })
 zotseek-brief-progress-complete = งานบทสรุปวรรณกรรมเสร็จสิ้น
-zotseek-brief-summary-title = ผลลัพธ์บทสรุปวรรณกรรม
-zotseek-brief-summary-message = สำเร็จ: { $success } · ล้มเหลว: { $failed } · ข้าม: { $skipped } · ยกเลิก: { $cancelled }
+zotseek-brief-summary-title = ZotSeek · ผลการสร้างสรุปวรรณกรรม
+zotseek-brief-summary-message = สร้างสำเร็จ { $success } ฉบับ ไม่สำเร็จ { $failed } ฉบับ ข้าม { $skipped } ฉบับ
 zotseek-brief-usage-heading = การใช้ Token ที่ผู้ให้บริการรายงาน:
-zotseek-brief-usage-input = อินพุต: { $tokens }
-zotseek-brief-usage-output = เอาต์พุต: { $tokens }
-zotseek-brief-usage-reasoning = การให้เหตุผล: { $tokens } (แสดงแยกและไม่นำมาบวกซ้ำ)
-zotseek-brief-usage-total = รวม: { $tokens }
+zotseek-brief-usage-input = อินพุต { $tokens }
+zotseek-brief-usage-output = เอาต์พุต { $tokens }
+zotseek-brief-usage-reasoning = การให้เหตุผล { $tokens } (แยกรายการ)
+zotseek-brief-usage-total = ผู้ให้บริการรายงานการใช้ทั้งหมด { $tokens } โทเค็น
 zotseek-brief-usage-total-unavailable = รวม: ผู้ให้บริการไม่ส่งค่าที่ใช้งานได้
 zotseek-brief-usage-requests = ได้รับข้อมูลการใช้: { $reported } จาก { $total } คำขอ
-zotseek-brief-usage-incomplete = อีก { $count } คำขอไม่ส่งข้อมูลการใช้ ตัวเลขอาจไม่ครบถ้วนและไม่ใช่ใบแจ้งหนี้สุดท้าย
+zotseek-brief-usage-incomplete = สถิตินี้ครอบคลุมเฉพาะ { $reported } จาก { $total } คำขอที่ผู้ให้บริการรายงานการใช้งาน
 zotseek-brief-status-success = สำเร็จ
 zotseek-brief-status-failed = ล้มเหลว
 zotseek-brief-status-skipped = ข้าม
 zotseek-brief-status-cancelled = ยกเลิก
 zotseek-brief-skip-reason-insufficient-text = ไม่มีข้อความ PDF ที่แยกได้
-zotseek-brief-skip-reason-existing-note = มีโน้ตลูกอยู่แล้ว
+zotseek-brief-skip-reason-existing-note = มีสรุปจาก ZotSeek อยู่แล้ว
 zotseek-brief-skip-reason-no-main-pdf = ไม่มี PDF หลัก
 zotseek-brief-select-one = เลือกบทความทั่วไปหรือไฟล์แนบ PDF หนึ่งรายการ
 zotseek-brief-invalid-selection = รายการที่เลือกไม่ใช่บทความหรือไฟล์แนบ PDF ที่ใช้ได้
-zotseek-brief-existing-note-title = โน้ตบทสรุปที่มีอยู่
-zotseek-brief-existing-note-message = บทความนี้มีโน้ตลูกอยู่แล้ว ต้องการสร้างโน้ตบทสรุปวรรณกรรมเพิ่มหรือไม่
+zotseek-brief-existing-note-title = มีโน้ตย่อยอยู่แล้ว
+zotseek-brief-existing-note-message = เอกสารนี้มีโน้ตอยู่แล้ว ต้องการสร้างโน้ตสรุปวรรณกรรมแยกอีกหนึ่งรายการหรือไม่
 zotseek-brief-select-collection = เลือกคอลเลกชันก่อน
-zotseek-brief-no-eligible = ไม่พบบทความที่ใช้ได้ในคอลเลกชันที่เลือก
+zotseek-brief-no-eligible = คอลเลกชันที่เลือกไม่มีเอกสารที่สร้างสรุปได้ โปรดเพิ่มเอกสารหรือเลือกคอลเลกชันอื่น
 zotseek-brief-preparation-changed = ผู้ให้บริการ โมเดล หรือขีดจำกัดเอาต์พุตเปลี่ยนระหว่างการเตรียม โปรดเริ่มสร้างใหม่และยืนยันอีกครั้ง
 zotseek-brief-generation-confirm-title = ยืนยันการส่งและสร้างบทสรุปวรรณกรรมหรือไม่
 zotseek-brief-generation-confirm-message = สร้างบทสรุปสำหรับ { $count } บทความและส่งชื่อเรื่อง บทคัดย่อ และข้อความหน้า PDF ไปยัง { $provider } (โมเดล: { $model }) อินพุตโดยประมาณ { $inputTokens } tokens; ขีดจำกัดเอาต์พุตต่อคำขอ { $outputTokens } tokens; คาดว่าอย่างน้อย { $requests } คำขอ ค่านี้เป็นเพียงการประมาณ บัญชี BYOK อาจมีค่าใช้จ่าย และการใช้จริงกับการเรียกเก็บเงินขึ้นอยู่กับผู้ให้บริการ ดำเนินการต่อหรือไม่
@@ -700,3 +727,227 @@ zotseek-brief-skip-reason-garbled-text = PDF text is too garbled to understand r
 zotseek-pref-brief-model-needs-test = connection test required
 zotseek-brief-wizard-service-restored = The current provider and model passed the test. Your existing prompts remain active and brief setup is ready.
 zotseek-brief-wizard-setup-damaged = The existing prompt setup needs repair. Choose the built-in prompts or create a new pair to continue.
+
+zotseek-pref-cloudRemoveApiKeyButton = ลบคีย์ API
+
+zotseek-pref-cloudReplaceApiKeyTitle = ZotSeek · เปลี่ยนคีย์ Cloud API
+
+zotseek-pref-cloudReplaceApiKeyMessage = วางคีย์ API ใหม่สำหรับ { $provider } คีย์จะถูกเข้ารหัสในที่เก็บข้อมูลรับรองของ Zotero
+
+zotseek-pref-cloudReplaceApiKeyStopsBrief = เมื่อบันทึกคีย์ใหม่สำเร็จ งานสร้างสรุปที่กำลังทำอยู่จะหยุดลง
+
+zotseek-pref-cloudConsentCustomTitle = ZotSeek · เปิดใช้โมเดลคลาวด์แบบกำหนดเอง
+
+zotseek-pref-cloudConsentNewEndpointTitle = ZotSeek · ยืนยันที่อยู่คลาวด์ใหม่
+
+zotseek-pref-cloudConsentNewEndpointMessage =
+    ที่อยู่บริการเปลี่ยนไปแล้ว หากดำเนินการต่อ ZotSeek จะส่งคีย์ API ข้อความสำหรับทำดัชนี และคำค้นหาเชิงความหมายหรือแบบผสมไปยังที่อยู่ใหม่:
+
+    { $endpoint }
+
+    ZotSeek ไม่สามารถตรวจสอบวิธีจัดการข้อมูลของบริการนี้ได้ การทดสอบการเชื่อมต่อใช้เพียงข้อความที่กำหนดไว้ ผู้ให้บริการอาจเรียกเก็บเงิน
+
+zotseek-pref-cloudConsentContinue = ยอมรับและดำเนินการต่อ
+
+zotseek-indexing-cloudCostTitle = ZotSeek · ค่าใช้จ่ายในการทำดัชนีบนคลาวด์
+
+zotseek-indexing-cloudCostMessage = หากการอัปเดตต้องคำนวณเวกเตอร์ใหม่ ZotSeek จะส่งข้อความที่เกี่ยวข้องไปยัง { $provider } ผู้ให้บริการอาจเรียกเก็บเงิน
+
+zotseek-indexing-cloudCostContinue = อัปเดตต่อ
+
+zotseek-search-serverNeedsConfiguration = ยังไม่ได้ตั้งค่า Local Server โปรดตั้งค่าที่ “การตั้งค่า → โมเดล” หรือเปลี่ยนเป็นค้นหาด้วยคำสำคัญเท่านั้น
+
+zotseek-search-cloudUnavailable = ค้นหาไม่สำเร็จ บริการคลาวด์ไม่พร้อมใช้งานชั่วคราว โปรดลองใหม่ภายหลัง
+
+zotseek-search-cloudCredentialError = ค้นหาไม่สำเร็จ โปรดตรวจสอบคีย์ Cloud API และสิทธิ์ในหน้าการตั้งค่า ZotSeek
+
+zotseek-search-failedTryAgain = ค้นหาไม่สำเร็จ โปรดลองอีกครั้ง
+
+zotseek-search-located = พบ { $found } รายการในคลัง
+
+zotseek-search-locatedWithMissing = พบ { $found } รายการในคลัง และไม่พบอีก { $missing } รายการ
+
+zotseek-export-statusReasons = ข้ามรายการเนื่องจาก: { $reasons }
+
+zotseek-indexing-collectionReadFailed = อ่านคอลเลกชัน “{ $name }” ไม่ได้ โปรดลองใหม่ภายหลัง
+
+zotseek-indexing-collectionsReadFailed = อ่านคอลเลกชันที่เลือก { $count } แห่งไม่ได้ โปรดลองใหม่ภายหลัง
+
+zotseek-indexing-scopeCollection = คอลเลกชัน “{ $name }”
+
+zotseek-indexing-configChangeChunkReason = · เพิ่มขีดจำกัดจำนวนส่วนข้อความแล้ว
+
+zotseek-indexing-configChangeReason = · การตั้งค่าดัชนีเปลี่ยนไป
+
+zotseek-indexing-configChangeMixed = ใน { $scope } ต้องประมวลผลใหม่ { $rebuild } รายการ และอีก { $reuse } รายการใช้ดัชนีเดิมต่อได้
+
+zotseek-indexing-configChangeReprocess = ใน { $scope } ต้องประมวลผลใหม่ { $rebuild } รายการ
+
+zotseek-indexing-configChangeReuse = ใน { $scope } มี { $reuse } รายการที่ใช้ดัชนีเดิมต่อได้โดยไม่ต้องประมวลผลใหม่
+
+zotseek-indexing-configChangeFollowup = เมื่อคลิก “ตรวจสอบและอัปเดตดัชนี” ZotSeek จะทำดัชนีรายการใหม่ และลบบันทึกดัชนีของรายการที่ถูกลบหรือยกเว้นด้วย
+
+zotseek-indexing-strategyUpdateSelected = รายการที่เลือก { $count } รายการใช้วิธีแบ่งข้อความเดิมและอัปเดตได้
+
+zotseek-indexing-strategyUpdatePreserve = ZotSeek จะประมวลผลทีละรายการและแทนที่ดัชนีเดิมเมื่อทำสำเร็จ ดัชนีเดิมยังค้นหาได้จนกว่าจะอัปเดต หากไม่มีข้อความจาก PDF จะเก็บดัชนีเดิมไว้
+
+zotseek-indexing-resultChecked = ตรวจสอบแล้ว { $count } รายการ
+
+zotseek-indexing-resultNew = ทำดัชนีใหม่: { $count } รายการ
+
+zotseek-indexing-resultUpdated = อัปเดตดัชนีเดิม: { $count } รายการ
+
+zotseek-indexing-resultRemoved = ลบบันทึกดัชนี: { $count } รายการ
+
+zotseek-indexing-resultFailed = ประมวลผลไม่สำเร็จ: { $count } รายการ
+
+zotseek-indexing-resultExcludedBooks = ข้ามหนังสือ { $count } เล่มตามการตั้งค่าปัจจุบัน
+
+zotseek-indexing-truncationAdvice = หากต้องการทำดัชนีเนื้อหาเพิ่ม ให้เพิ่มขีดจำกัดจำนวนส่วนข้อความแล้วอัปเดตดัชนีอีกครั้ง
+
+zotseek-indexing-incompleteTitle = มี { $count } รายการที่ทำดัชนีไม่เสร็จ
+
+zotseek-indexing-reasonSeparator = { " · " }
+
+zotseek-indexing-failureCount = { $reason }: { $count } รายการ
+
+zotseek-indexing-failure-no-text = ไม่มีข้อความที่ใช้ได้
+
+zotseek-indexing-failure-embedding = คำนวณเวกเตอร์ไม่สำเร็จ
+
+zotseek-indexing-failure-storage = บันทึกดัชนีไม่สำเร็จ
+
+zotseek-indexing-failure-preserved = เก็บดัชนีเดิมไว้
+
+zotseek-indexing-failure-other = ทำดัชนีไม่เสร็จ
+
+zotseek-pref-indexActivity =
+    .label = บันทึกกิจกรรม
+
+zotseek-indexing-activityTitle = ZotSeek · บันทึกกิจกรรม
+
+zotseek-indexing-activityOpenTask = ดูบันทึก
+
+zotseek-indexing-activityEmpty = ไม่มีงานทำดัชนีล่าสุด
+
+zotseek-indexing-activityReadError = เปิดบันทึกกิจกรรมไม่ได้
+
+zotseek-indexing-activitySaved = บันทึกหรืออัปเดตดัชนีแล้ว
+
+zotseek-indexing-activityInterrupted = การทำดัชนีหยุดกลางคัน
+
+zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
+
+zotseek-indexing-activityCounts = ตรวจสอบ { $checked } รายการ บันทึกหรืออัปเดต { $saved } รายการ ไม่สำเร็จ { $failed } รายการ ลบ { $removed } รายการ
+
+zotseek-indexing-activityKind-update = อัปเดตดัชนี
+
+zotseek-indexing-activityKind-rebuild = สร้างดัชนีใหม่
+
+zotseek-indexing-activityKind-startup = ตรวจสอบดัชนีเมื่อเริ่มโปรแกรม
+
+zotseek-indexing-activityKind-strategy = อัปเดตวิธีแบ่งข้อความ
+
+zotseek-indexing-removeConfirmTitle = นำดัชนี ZotSeek ออก
+
+zotseek-indexing-removeConfirmButton = นำดัชนีออก
+
+zotseek-indexing-removeConfirmMessage = จากที่เลือก { $selected } รายการ มี { $indexed } รายการที่ทำดัชนีแล้ว ระบบจะนำดัชนี ZotSeek ของ { $indexed } รายการนี้ออกจากทุกโมเดล
+
+zotseek-indexing-removeResult = นำดัชนีออกแล้ว: { $count } รายการ
+
+zotseek-indexing-removeNotIndexed = ไม่มีดัชนีอยู่แล้ว: { $count } รายการ
+
+zotseek-pref-purgeOrphansTitle = ล้างดัชนีที่ไม่มีเอกสารต้นทาง
+
+zotseek-pref-purgeOrphansConfirm = ล้าง
+
+zotseek-pref-purgeOrphansMessage = ระบบจะลบบันทึกดัชนี ZotSeek ที่ไม่พบเอกสารต้นทาง { $count } รายการอย่างถาวร
+
+zotseek-pref-purgeOrphansResult = ล้างบันทึกดัชนีที่ไม่มีเอกสารต้นทาง { $count } รายการแล้ว
+
+zotseek-pref-purgeOrphansError = ล้างดัชนีที่ไม่มีเอกสารต้นทางไม่สำเร็จ
+
+zotseek-pref-compactionError = บีบอัดฐานข้อมูลไม่ได้ โปรดลองใหม่ภายหลัง
+
+zotseek-pref-compactionResult = บีบอัดจาก { $before } MB เหลือ { $after } MB ได้พื้นที่คืน { $saved } MB
+
+zotseek-pref-modelBuildCloudTitle = ZotSeek · สร้างดัชนีสำหรับโมเดลคลาวด์
+
+zotseek-pref-modelBuildLocalTitle = ZotSeek · สร้างดัชนีสำหรับโมเดลในเครื่อง
+
+zotseek-pref-modelFillCloudTitle = ZotSeek · เติมดัชนีโมเดลคลาวด์
+
+zotseek-pref-modelFillLocalTitle = ZotSeek · เติมดัชนีโมเดลในเครื่อง
+
+zotseek-pref-modelBuildCloud = สร้างด้วยโมเดลคลาวด์
+
+zotseek-pref-modelBuildLocal = สร้างดัชนี
+
+zotseek-pref-modelFillCloud = เติมด้วยโมเดลคลาวด์
+
+zotseek-pref-modelFillLocal = เติมดัชนี
+
+zotseek-pref-modelBuildLater = ยังไม่สร้าง
+
+zotseek-pref-modelFillLater = ยังไม่เติม
+
+zotseek-pref-modelCoveragePreserve = เปลี่ยนเป็นโมเดลใหม่แล้ว ดัชนีของโมเดลเดิมจะยังคงอยู่
+
+zotseek-pref-modelCoverageEmpty = เอกสารที่ทำดัชนีแล้วทั้ง { $total } ฉบับยังไม่มีดัชนีสำหรับโมเดลใหม่
+
+zotseek-pref-modelCoveragePartial = จากเอกสารที่ทำดัชนีแล้ว { $total } ฉบับ ยังไม่มีดัชนีสำหรับโมเดลใหม่ { $missing } ฉบับ
+
+zotseek-pref-modelCoverageBuild = ZotSeek จะทำดัชนีเอกสารที่เข้าเงื่อนไขในเบื้องหลัง
+
+zotseek-pref-modelCoverageFill = ZotSeek จะเติมดัชนีของเอกสารที่เข้าเงื่อนไขในเบื้องหลัง
+
+zotseek-pref-modelCoverageCloud = ZotSeek จะส่งข้อความที่จำเป็นไปยัง { $provider } ในเบื้องหลัง ผู้ให้บริการอาจเรียกเก็บเงิน
+
+zotseek-pref-modelCoverageStartError = เริ่มทำดัชนีไม่ได้ โปรดเปิดการตั้งค่า ZotSeek ใหม่แล้วลองอีกครั้ง
+
+zotseek-pref-removeModel = นำโมเดลออก
+
+zotseek-pref-removeModelMessage =
+    เมื่อนำ { $model } ออก ระบบจะลบทั้งสองรายการต่อไปนี้:
+
+    · ไฟล์โมเดลที่ดาวน์โหลดไว้
+    · ดัชนี ZotSeek ที่โมเดลนี้สร้างไว้ในทุกคลัง
+
+zotseek-indexing-similarUnindexedTitle = ZotSeek · รายการยังไม่มีดัชนี
+
+zotseek-indexing-similarUnindexedMessage =
+    “{ $title }” ยังไม่มีดัชนีสำหรับโมเดลปัจจุบัน
+
+    ZotSeek จะค้นหาเอกสารที่คล้ายกันหลังจากทำดัชนีรายการนี้แล้ว
+
+zotseek-indexing-similarIndexNow = ทำดัชนีตอนนี้
+
+zotseek-indexing-similarCloud = ZotSeek จะส่งข้อความที่ใช้คำนวณเวกเตอร์ไปยัง { $provider } ผู้ให้บริการอาจเรียกเก็บเงิน
+
+zotseek-brief-existing-note-continue = ดำเนินการต่อ
+
+zotseek-brief-generation-confirm-count = ZotSeek จะสร้างสรุปสำหรับเอกสาร { $count } ฉบับ
+
+zotseek-brief-generation-confirm-with-notes = ZotSeek จะสร้างสรุปสำหรับเอกสาร { $count } ฉบับ ในจำนวนนี้มี { $notes } ฉบับที่มีโน้ตการอ่านอยู่แล้ว
+
+zotseek-brief-generation-confirm-details =
+    ZotSeek จะส่งชื่อเรื่อง บทคัดย่อ และข้อความแต่ละหน้าของ PDF ไปยัง { $provider } (โมเดล: { $model }) คาดว่าใช้อินพุตประมาณ { $inputTokens } โทเค็น เอาต์พุตสูงสุด { $outputTokens } โทเค็นต่อคำขอ และอย่างน้อย { $requests } คำขอ
+
+    บัญชีของคุณอาจถูกเรียกเก็บเงิน โปรดตรวจสอบค่าใช้จ่ายจากใบเรียกเก็บเงินของผู้ให้บริการ
+
+zotseek-pref-brief-test-confirm = เริ่มทดสอบ
+
+zotseek-pref-brief-reset-confirm = คืนค่าพรอมต์ในตัว
+
+zotseek-brief-summary-with-cancelled = สร้างสำเร็จ { $success } ฉบับ ไม่สำเร็จ { $failed } ฉบับ ข้าม { $skipped } ฉบับ ยกเลิก { $cancelled } ฉบับ
+
+zotseek-brief-usage-detail-line = { $details }
+
+zotseek-brief-usage-none = ผู้ให้บริการไม่รายงานการใช้โทเค็น โปรดดูค่าใช้จ่ายในใบเรียกเก็บเงินของผู้ให้บริการ
+
+zotseek-brief-cannot-start-title = ZotSeek · สร้างสรุปวรรณกรรม
+
+zotseek-pref-cloudApiKeyAccept = ตกลง
+
+zotseek-pref-cloudEndpointApprovalRequired = โปรดยืนยัน URL ปัจจุบันของบริการคลาวด์ในการตั้งค่า ZotSeek ก่อน

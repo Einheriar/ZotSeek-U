@@ -8,7 +8,7 @@
  * Users can drag it into a subfolder from Zotero's sidebar afterwards.
  */
 
-import type { ExportDialogArgs } from './collection-export';
+import { formatCollectionExportReasons, type ExportDialogArgs } from './collection-export';
 import { getString } from '../utils/locale';
 
 declare const Zotero: any;
@@ -55,10 +55,10 @@ function initWithArgs(args: ExportDialogArgs): void {
   // --- Compute library set ---
   // Silently drop items whose record no longer exists (deleted between search and export).
   const libraryOfItem = new Map<number, number>(); // itemID -> libraryID
-  let deletedItemCount = 0;
+  let deletedItemCount = args.input.unresolved ?? 0;
   for (const id of args.input.items) {
     const it = Zotero.Items.get(id);
-    if (it && it.libraryID != null) {
+    if (it && !it.deleted && !it.inTrash && it.libraryID != null) {
       libraryOfItem.set(id, it.libraryID);
     } else {
       deletedItemCount++;
@@ -95,17 +95,6 @@ function initWithArgs(args: ExportDialogArgs): void {
   // --- Status label ---
   const statusLabel = doc.getElementById('zotseek-export-status') as any;
 
-  function formatReasons(skippedOtherLib: number, skippedDeleted: number): string {
-    const reasons: string[] = [];
-    if (skippedOtherLib > 0) {
-      reasons.push(getString('export-reasonOtherLibrary', { count: skippedOtherLib }));
-    }
-    if (skippedDeleted > 0) {
-      reasons.push(getString('export-reasonDeleted', { count: skippedDeleted }));
-    }
-    return reasons.join('; ');
-  }
-
   function refresh(): void {
     const libraryID = getSelectedLibraryID();
 
@@ -116,17 +105,17 @@ function initWithArgs(args: ExportDialogArgs): void {
       else skippedOtherLib++;
     }
 
-    const total = args.input.items.length;
+    const total = args.input.items.length + (args.input.unresolved ?? 0);
     const kept = filteredItems.length;
     const destination = Zotero.Libraries.get(libraryID)?.name ?? '';
 
-    if (kept === 0) {
+    if (kept === 0 && skippedOtherLib === 0 && deletedItemCount === 0) {
       statusLabel.setAttribute('value', getString('export-itemcountEmpty'));
     } else if (skippedOtherLib === 0 && deletedItemCount === 0) {
       statusLabel.setAttribute('value',
         getString('export-itemcountSimple', { count: kept, destination }));
     } else {
-      const reasons = formatReasons(skippedOtherLib, deletedItemCount);
+      const reasons = formatCollectionExportReasons(skippedOtherLib, deletedItemCount);
       statusLabel.setAttribute('value',
         getString('export-itemcountFiltered', { kept, total, destination, reasons }));
     }

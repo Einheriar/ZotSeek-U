@@ -4,7 +4,7 @@
  */
 
 import { ProgressWindowHelper } from 'zotero-plugin-toolkit';
-import { addIndexTruncationWarning, createIndexProgressHost, type IndexProgressHost } from './index-progress-notification';
+import { addIndexNotificationAction, addIndexTruncationWarning, addIndexWarning, createIndexProgressHost, type IndexProgressHost } from './index-progress-notification';
 import { Logger } from './logger';
 
 // Set default icon for all progress windows
@@ -23,6 +23,8 @@ export interface StableProgressOptions {
   stopTooltip?: string;
   /** Treat a user-closing popup as cancellation while work is active. */
   cancelOnWindowClose?: boolean;
+  /** Route OS close and the alert's close control through the safe-stop boundary. */
+  stopOnWindowClose?: boolean;
   desktopNotification?: boolean;
 }
 
@@ -52,6 +54,9 @@ export class StableProgressWindow {
   private stopButton: any = null;
   private progressLookupWarningLogged = false;
   private cancelOnWindowClose = false;
+  private stopOnWindowClose = false;
+  private taskFinished = false;
+  private closeButton: Element | null = null;
   private closeListenerAttached = false;
   private programmaticClose = false;
 
@@ -74,6 +79,7 @@ export class StableProgressWindow {
     this.stoppingLabel = options.stoppingLabel || '';
     this.stopTooltip = options.stopTooltip || '';
     this.cancelOnWindowClose = options.cancelOnWindowClose === true;
+    this.stopOnWindowClose = options.stopOnWindowClose === true;
     this.desktopHost = options.desktopNotification ? createIndexProgressHost() : undefined;
     this.startTime = Date.now();
     
@@ -194,9 +200,21 @@ export class StableProgressWindow {
     }
   }
 
-  addTruncationWarning(count: number): void {
+  addTruncationWarning(count: number, canRaiseLimit = false): void {
     if (!this.cancelled && this.progressWindow && this.desktopHost) {
-      addIndexTruncationWarning(this.progressWindow.win, this.desktopHost, count, () => this.ensureSize());
+      addIndexTruncationWarning(this.progressWindow.win, this.desktopHost, count, () => this.ensureSize(), canRaiseLimit);
+    }
+  }
+
+  addWarning(title: string, detail: string): void {
+    if (!this.cancelled && this.progressWindow && this.desktopHost) {
+      addIndexWarning(this.progressWindow.win, this.desktopHost, title, detail, () => this.ensureSize());
+    }
+  }
+
+  addAction(label: string, action: () => void): void {
+    if (!this.cancelled && this.progressWindow && this.desktopHost) {
+      addIndexNotificationAction(this.progressWindow.win, this.desktopHost, label, action, () => this.ensureSize());
     }
   }
 
@@ -253,6 +271,8 @@ export class StableProgressWindow {
    */
   complete(message?: string, autoClose = true): void {
     if (this.cancelled) return;
+    this.taskFinished = true;
+    this.stopButton?.remove();
     
     try {
       if (this.progressWindow) {
@@ -281,6 +301,8 @@ export class StableProgressWindow {
    * Show error and optionally close
    */
   error(message: string, autoClose = false): void {
+    this.taskFinished = true;
+    this.stopButton?.remove();
     try {
       if (this.progressWindow) {
         // Update to error state
@@ -336,7 +358,7 @@ export class StableProgressWindow {
    * boundary and calls markStopped() only after no more writes can begin.
    */
   requestStop(): void {
-    if (this.stopState !== 'running') return;
+    if (this.taskFinished || this.stopState !== 'running') return;
     try {
       if (this.stopCallback?.() === false) return;
     } catch (error: any) {
@@ -482,8 +504,17 @@ export class StableProgressWindow {
   }
 
   private attachCloseCancellation(win: any): void {
-    if (!this.cancelOnWindowClose || this.closeListenerAttached) return;
+    if ((!this.cancelOnWindowClose && !this.stopOnWindowClose) || this.closeListenerAttached) return;
     this.closeListenerAttached = true;
+    if (this.stopOnWindowClose) {
+      win.addEventListener('close', (event: Event) => {
+        if (this.programmaticClose || this.taskFinished) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.requestStop();
+      }, true);
+      return;
+    }
     win.addEventListener('unload', () => {
       if (this.programmaticClose || this.cancelled) return;
       this.cancelled = true;
@@ -562,7 +593,7 @@ export class StableProgressWindow {
 
   /** Inject a localized one-shot safe-stop button into this exact window. */
   private injectStopButton(): void {
-    if (!this.stopCallback || this.stopButton) return;
+    if (!this.stopCallback || this.stopButton || this.taskFinished) return;
     if (!this.stopLabel || !this.stoppingLabel || !this.stopTooltip) {
       this.logger.error('Safe-stop control requires localized labels and tooltip');
       return;
@@ -589,6 +620,15 @@ export class StableProgressWindow {
       button.addEventListener('click', () => this.requestStop());
       headline.appendChild(button);
       this.stopButton = button;
+      if (this.stopOnWindowClose) {
+        const close = doc.createElementNS('http://www.w3.org/1999/xhtml', 'button');
+        close.id = 'zotseek-close-index-progress';
+        close.textContent = '×';
+        close.style.cssText = 'margin-inline-start:auto; min-width:24px; padding:0 4px;';
+        close.addEventListener('click', () => this.taskFinished ? this.close() : this.requestStop());
+        headline.appendChild(close);
+        this.closeButton = close;
+      }
       this.updateStopButtonState();
       this.logger.debug('Safe-stop control attached to progress window');
     } catch (error: any) {
@@ -604,6 +644,10 @@ export class StableProgressWindow {
       if (pausing) this.stopButton.setAttribute('disabled', 'true');
       else this.stopButton.removeAttribute('disabled');
       this.stopButton.setAttribute('tooltiptext', pausing ? this.stoppingLabel : this.stopTooltip);
+      const closeLabel = pausing ? this.stoppingLabel : this.stopTooltip;
+      this.closeButton?.setAttribute('title', closeLabel);
+      this.closeButton?.setAttribute('aria-label', closeLabel);
+      this.closeButton?.toggleAttribute('disabled', pausing);
     } catch (error: any) {
       this.logger.debug(`Could not update safe-stop control: ${error?.message || error}`);
     }

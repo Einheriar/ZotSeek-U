@@ -55,6 +55,8 @@ import {
   type IndexConfigSnapshot,
 } from './index-freshness';
 
+import type { IndexActivityItem, IndexItemAttempt } from './index-activity';
+
 declare const Zotero: any;
 
 /**
@@ -67,9 +69,11 @@ declare const Zotero: any;
 export type IndexCallbackResult = {
   successfulIds: number[];
   paused: boolean;
+  attempts?: Map<number, IndexItemAttempt>;
+  interrupted?: boolean;
 };
 
-type IndexCallback = (items: any[]) => Promise<number[] | IndexCallbackResult>;
+type IndexCallback = (items: any[], captureActivity?: boolean) => Promise<number[] | IndexCallbackResult>;
 type ItemProvider = () => Promise<any[]>;
 type CompletionCallback = (result: StartupCheckResult) => void | Promise<void>;
 type StartupConfigChangeCallback = (
@@ -111,6 +115,9 @@ export type StartupCheckResult = {
   failed: number;
   skipped: boolean;
   paused: boolean;
+  excludedBooks?: number;
+  activity?: IndexActivityItem[];
+  interrupted?: boolean;
 };
 
 export type StartupConfigChangeChoice = 'update' | 'cancel';
@@ -119,6 +126,7 @@ export type StartupConfigChangeContext = {
   affected: number;
   rebuildRequired: number;
   checked: number;
+  reason?: 'max-chunks-increased' | 'configuration-changed';
 };
 
 export type ScopedReconciliationOptions = {
@@ -131,6 +139,9 @@ export type ScopedReconciliationOptions = {
   forceFull?: boolean;
   /** Permit only a confirmed, leased pass over existing items during a strategy transition. */
   updateChunkStrategy?: boolean;
+  /** The caller filtered out legacy and unknown strategy records in this explicit scope. */
+  strategyScopeChecked?: boolean;
+  captureActivity?: boolean;
   /** Admit the holder of the currently active explicit-operation lease. */
   operationToken?: symbol;
 };
@@ -156,6 +167,7 @@ export class AutoIndexManager {
   private noteIndexCallback: IndexCallback | null = null;
   private itemProvider: ItemProvider | null = null;
   private completionCallback: CompletionCallback | null = null;
+  private startupResultCallback: ((result: StartupCheckResult, startedAt: string) => void | Promise<void>) | null = null;
   private startupConfigChangeCallback: StartupConfigChangeCallback | null = null;
   private vectorStore: any = null;
 
@@ -182,6 +194,10 @@ export class AutoIndexManager {
 
   public setCompletionCallback(callback: CompletionCallback | null): void {
     this.completionCallback = callback;
+  }
+
+  public setStartupResultCallback(callback: ((result: StartupCheckResult, startedAt: string) => void | Promise<void>) | null): void {
+    this.startupResultCallback = callback;
   }
 
   public setStartupConfigChangeCallback(callback: StartupConfigChangeCallback | null): void {
@@ -341,6 +357,8 @@ export class AutoIndexManager {
         ? callbackResult.successfulIds
         : [],
       paused: callbackResult?.paused === true,
+      attempts: callbackResult?.attempts,
+      interrupted: callbackResult?.interrupted,
     };
   }
 
@@ -692,6 +710,7 @@ export class AutoIndexManager {
     let affected = 0;
     let rebuildRequired = 0;
     let checked = 0;
+    let generalChange = false;
 
     for (const item of suppliedItems) {
       if (!this.shouldProcess(item, exclusionPolicy)) continue;
@@ -712,6 +731,7 @@ export class AutoIndexManager {
         if (storedModeChanged || (usesBookChunkLimit(item.itemType) && (!status || status.wasTruncated))) {
           affected++;
           rebuildRequired++;
+          generalChange = true;
         }
         continue;
       }
@@ -722,6 +742,7 @@ export class AutoIndexManager {
       if (configAssessment === 'changed') {
         affected++;
         rebuildRequired++;
+        generalChange = true;
       } else if (configAssessment === 'max-chunks-increased') {
         affected++;
         // Missing status cannot prove that selective baseline advancement is safe.
@@ -729,7 +750,10 @@ export class AutoIndexManager {
       }
     }
 
-    return { affected, rebuildRequired, checked };
+    return {
+      affected, rebuildRequired, checked,
+      ...(affected > 0 ? { reason: generalChange ? 'configuration-changed' : 'max-chunks-increased' } : {}),
+    };
   }
 
   private async runCheck(promptForConfigChanges = false): Promise<StartupCheckResult> {
@@ -755,10 +779,14 @@ export class AutoIndexManager {
           }
         }
       }
-      return this.reconcileProvidedItems(items, {
+      const startedAt = new Date().toISOString();
+      const result = await this.reconcileProvidedItems(items, {
         allowWrites: true,
         purgeMissingScope,
+        captureActivity: promptForConfigChanges,
       });
+      if (promptForConfigChanges && !result.skipped) await this.startupResultCallback?.(result, startedAt);
+      return result;
     } catch (error: any) {
       this.logger.error(`Startup item collection failed: ${error?.message || error}`);
       return this.emptyResult(true);
@@ -783,7 +811,8 @@ export class AutoIndexManager {
       return this.emptyResult(true);
     }
     const strategyUpdate = options.updateChunkStrategy === true && ownsExplicitLease && options.forceFull === true;
-    if (allowWrites && this.chunkStrategyBlocked && !strategyUpdate) {
+    if (allowWrites && this.chunkStrategyBlocked && !strategyUpdate &&
+        !(ownsExplicitLease && options.strategyScopeChecked)) {
       this.logger.info('Reconciliation paused until old chunking strategies are updated');
       return this.emptyResult(true);
     }
@@ -795,6 +824,14 @@ export class AutoIndexManager {
 
     this.checking = true;
     const result = this.emptyResult();
+    if (options.captureActivity && allowWrites) result.activity = [];
+    const record = (item: any, outcome: IndexItemAttempt) => {
+      if (!result.activity) return;
+      const identity = identityFromItem(item);
+      if (identity) result.activity.push({
+        ...identity, title: String(item.getField?.('title') || identity.itemKey), ...outcome,
+      });
+    };
     const mode = getIndexingMode(Zotero) as FreshnessIndexingMode;
     const configSnapshot = this.getConfigSnapshot(mode);
     const configFingerprint = serializeIndexConfigFingerprint(configSnapshot);
@@ -828,6 +865,10 @@ export class AutoIndexManager {
 
       const excludedItems = scopedItems.filter(item =>
         isItemExcludedFromIndex(item, exclusionPolicy));
+      if (options.captureActivity && exclusionPolicy.excludeBooks) {
+        const excludedBooks = excludedItems.filter(item => item.itemType === 'book').length;
+        if (excludedBooks) result.excludedBooks = excludedBooks;
+      }
 
       const indexedIdentities = await this.vectorStore.getIndexedIdentities(modelId);
       const indexed = new Set(indexedIdentities.map((identity: any) =>
@@ -953,6 +994,7 @@ export class AutoIndexManager {
             } catch (error: any) {
               indexFreshnessTracker.markDirty(identity);
               result.failed++;
+              record(item, { reason: 'storage' });
               this.logger.warn(
                 `Could not advance config fingerprint for ` +
                 `${identity.libraryKey}/${identity.itemKey}: ${error?.message || error}`,
@@ -961,7 +1003,10 @@ export class AutoIndexManager {
             }
           }
           indexFreshnessTracker.clearDirty(identity);
-          if (persistFreshness && configFingerprintNeedsUpgrade) result.baselined++;
+          if (persistFreshness && configFingerprintNeedsUpgrade) {
+            result.baselined++;
+            record(item, {});
+          }
           else result.unchanged++;
         } else if (quickAssessment === 'config-changed' ||
                    quickAssessment === 'metadata-changed') {
@@ -981,11 +1026,15 @@ export class AutoIndexManager {
               );
               if (!persisted) {
                 result.failed++;
+                record(item, { reason: 'storage' });
                 continue;
               }
             }
             indexFreshnessTracker.clearDirty(identity);
-            if (persistFreshness) result.baselined++;
+            if (persistFreshness) {
+              result.baselined++;
+              record(item, {});
+            }
             else result.unchanged++;
           } else {
             indexFreshnessTracker.markDirty(identity);
@@ -1023,11 +1072,15 @@ export class AutoIndexManager {
               );
               if (!persisted) {
                 result.failed++;
+                record(item, { reason: 'storage' });
                 continue;
               }
             }
             indexFreshnessTracker.clearDirty(identity);
-            if (persistFreshness) result.baselined++;
+            if (persistFreshness) {
+              result.baselined++;
+              record(item, {});
+            }
             else result.unchanged++;
           }
         }
@@ -1068,7 +1121,7 @@ export class AutoIndexManager {
           };
           try {
             callbackResult = this.normalizeIndexCallbackResult(
-              await fullIndexCallback(fullItems),
+              await fullIndexCallback(fullItems, options.captureActivity),
             );
           } catch (error: any) {
             this.logger.error(`Full-item reconciliation failed: ${error?.message || error}`);
@@ -1087,6 +1140,14 @@ export class AutoIndexManager {
             else result.rebuilt++;
           }
           result.failed += fullItems.length - persisted.size;
+          if (callbackResult.interrupted) result.interrupted = true;
+          for (const item of fullItems) {
+            const attempted = callbackResult.attempts?.get(item.id);
+            if (persisted.has(item.id)) record(item, attempted || {});
+            else if ((!callbackResult.paused && !callbackResult.interrupted) || attempted) {
+              record(item, { reason: attempted?.reason || 'other' });
+            }
+          }
           if (callbackResult.paused) {
             result.paused = true;
             // A paused full pass must not enter the Notes phase: the callback
@@ -1119,6 +1180,14 @@ export class AutoIndexManager {
           );
           result.notesUpdated = persisted.size;
           result.failed += noteItems.length - persisted.size;
+          if (callbackResult.interrupted) result.interrupted = true;
+          for (const item of noteItems) {
+            const attempted = callbackResult.attempts?.get(item.id);
+            if (persisted.has(item.id)) record(item, attempted || {});
+            else if ((!callbackResult.paused && !callbackResult.interrupted) || attempted) {
+              record(item, { reason: attempted?.reason || 'other' });
+            }
+          }
           if (callbackResult.paused) result.paused = true;
         }
         result.outdated = result.failed;

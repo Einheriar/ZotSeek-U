@@ -41,11 +41,24 @@ zotseek-pref-cloudInvalidConfig = Invalid Cloud configuration: { $error }
 zotseek-pref-cloudSecureStorageError = Secure credential storage failed: { $error }
 zotseek-pref-cloudApiKeyPromptTitle = Set Cloud API Key
 zotseek-pref-cloudApiKeyPromptMessage = Paste your { $provider } API Key. It will be encrypted using Zotero secure credential storage and will not be written to preferences, configuration files, or logs.
-zotseek-pref-cloudRemoveApiKeyTitle = Remove Cloud API Key
-zotseek-pref-cloudRemoveApiKeyMessage = Remove the saved Cloud API Key? If Cloud is active, ZotSeek will switch back to the built-in E5 model.
-zotseek-pref-cloudConsentTitle = Send embedding content to a Cloud provider?
-zotseek-pref-cloudConsentMessage = When Cloud is selected, ZotSeek sends content included by the current indexing mode and every semantic or Hybrid query to { $provider }. You must provide your own API Key (BYOK). The provider may charge your account; all fees are paid only to the provider. ZotSeek does not charge, receive a share, or participate in billing. A connection test sends fixed probe text and may also incur a very small provider charge. Continue?
-zotseek-pref-cloudConsentCustomMessage = You selected a custom OpenAI-compatible provider. ZotSeek will send your API Key, the content included by the current indexing mode, and every semantic or Hybrid query to the endpoint you configured. ZotSeek cannot verify how that service stores or uses your data. You are responsible for the endpoint, model, and dimensions you configured. Continue?
+zotseek-pref-cloudRemoveApiKeyTitle = ZotSeek · Eliminar la clave de API de la nube
+zotseek-pref-cloudRemoveApiKeyMessage =
+    Se eliminará la clave de API de la nube guardada en este equipo.
+
+    Si está activo un modelo en la nube, ZotSeek volverá al modelo E5 integrado. Los índices en la nube existentes se conservarán.
+
+    Se cancelarán las tareas de síntesis en curso.
+zotseek-pref-cloudConsentTitle = ZotSeek · Activar un modelo en la nube
+zotseek-pref-cloudConsentMessage =
+    ZotSeek enviará el texto que se va a indexar y las consultas semánticas o híbridas a { $provider }.
+
+    Usa tu propia clave de API. { $provider } puede cobrarte por el uso. ZotSeek no cobra. Las pruebas envían un texto fijo y pueden generar un cargo pequeño.
+zotseek-pref-cloudConsentCustomMessage =
+    ZotSeek enviará tu clave de API, el texto que se va a indexar y las consultas semánticas o híbridas a esta dirección:
+
+    { $endpoint }
+
+    ZotSeek no puede verificar cómo trata los datos el servicio. Las pruebas solo envían un texto fijo. El proveedor puede cobrar.
 zotseek-pref-cloudRegion = Bailian Region
 zotseek-pref-cloudRegionCn = Mainland China
 zotseek-pref-cloudRegionIntl = International
@@ -89,8 +102,8 @@ zotseek-pref-autoCompact =
     .label = Compactar automáticamente cuando Zotero esté inactivo
 zotseek-pref-autoCompactDesc = Requiere Zotero 10 o posterior. Solo se ejecuta cuando se puede recuperar una cantidad significativa de espacio y no hay ninguna indexación en curso.
 zotseek-pref-indexModeMismatch = El modo de indexación no coincide
-zotseek-pref-indexModeMismatchDesc = El índice se creó con el modo { $indexedMode }, pero el ajuste actual es { $currentMode }.
-zotseek-pref-indexModeMismatchAction = Haz clic en «Comprobar y actualizar el índice» abajo para aplicar el nuevo modo. ZotSeek reutiliza los vectores compatibles y calcula solo los que faltan; «Reconstruir índice» sigue disponible.
+zotseek-pref-indexModeMismatchDesc = Los índices existentes se crearon en el modo «{ $indexedMode }». El ajuste actual es «{ $currentMode }».
+zotseek-pref-indexModeMismatchAction = Pulsa «Comprobar y actualizar el índice» para actualizar los índices existentes en el modo { $currentMode }.
 zotseek-pref-indexingMode = Modo de indexación
 zotseek-pref-abstractOnly = Solo resumen
 zotseek-pref-abstractOnlyMenu =
@@ -146,8 +159,11 @@ zotseek-pref-modelStatusBundled = Integrado
 zotseek-pref-modelStatusInstalled = Instalado
 zotseek-pref-modelStatusDownload = Descarga necesaria · aproximadamente { $size } MB
 zotseek-pref-modelMultilingual = multilingüe
-zotseek-modelDownloadChoiceTitle = Instalar modelo de embeddings
-zotseek-modelDownloadChoiceMessage = { $model } no está instalado. La descarga automática recupera aproximadamente { $size } MB una sola vez desde huggingface.co y los guarda en este equipo. ZotSeek no envía tu biblioteca de Zotero a Hugging Face.
+zotseek-modelDownloadChoiceTitle = ZotSeek · Instalar un modelo local
+zotseek-modelDownloadChoiceMessage =
+    { $model } no está instalado. La descarga automática guardará unos { $size } MB de archivos de Hugging Face en este equipo.
+
+    Durante la descarga no se envía contenido de la biblioteca de Zotero.
 zotseek-modelDownloadAutomatic = Descarga automática (recomendada)
 zotseek-modelDownloadManual = Descarga manual
 zotseek-modelDownloadCancel = Cancelar
@@ -182,15 +198,14 @@ zotseek-pref-serverConfigLoaded = Local Server ({ $model }) está configurado. E
 zotseek-pref-serverConfigNone = Local Server (NONE): no hay ningún modelo Local Server configurado. Selecciona Local Server en el menú de modelos para ver las instrucciones de configuración.
 zotseek-pref-serverConfigErrors = Local Server (UNKNOWN). Errores de configuración: { $errors }. Comprueba el ID del modelo, la URL del servicio de loopback, las dimensiones de los vectores, los presupuestos de tokens y los prefijos de consulta/documento de la plantilla.
 zotseek-pref-serverModelIncomplete = La información del modelo Local Server está incompleta. Configura la plantilla JSON y reinicia Zotero.
-zotseek-serverConfigRequiredTitle = Se necesita configurar el modelo Local Server
-zotseek-serverConfigRequiredMessage = Local Server ({ $state }) está seleccionado, pero la información de su modelo está incompleta. ZotSeek conservará esta selección, pero todavía no puede indexar ni ejecutar búsquedas semánticas.
-
-    Editar: { $path }
-
-    Reinicia Zotero después de guardar el archivo.
+zotseek-serverConfigRequiredTitle = Configurar Local Server
+zotseek-serverConfigRequiredMessage =
+    Has seleccionado Local Server. La indexación y la búsqueda semántica estarán disponibles tras configurarlo. Puedes seguir buscando por palabras clave.
 
     { $guidance }
-zotseek-serverConfigMissingEntry = Establece el campo «model» de la plantilla en un objeto de modelo Local Server completo.
+
+    Archivo de configuración: { $path }
+zotseek-serverConfigMissingEntry = Completa el campo «model» del archivo de configuración, guárdalo y reinicia Zotero.
 zotseek-serverConfigInvalidEntry = La plantilla contiene errores de configuración: { $errors }. Usa el ejemplo de la plantilla para completar el ID del modelo, la URL del servicio de loopback, las dimensiones de los vectores, los presupuestos de tokens y los prefijos de consulta/documento.
 zotseek-serverConfigOpenLocation = Abrir ubicación del archivo
     .label = Abrir ubicación del archivo
@@ -371,9 +386,11 @@ zotseek-similar-searchFailed = Error en la búsqueda: { $error }
 zotseek-indexing-title = Indexación de ZotSeek
 zotseek-indexing-clearTitle = Borrando el índice de ZotSeek
 zotseek-indexing-clearConfirmTitle = Borrar el índice de ZotSeek
-zotseek-indexing-clearConfirmMsg = Esto eliminará todos los embeddings almacenados. Después tendrás que volver a indexar tu biblioteca.
+zotseek-indexing-clearConfirmMsg =
+    · Se borrarán los índices de ZotSeek de todas las bibliotecas y todos los modelos.
+    Vuelve a indexar la biblioteca para poder usar la búsqueda de ZotSeek.
 
-    ¿Continuar?
+    Las referencias, los PDF, las notas y la caché de OCR de Zotero se conservarán.
 zotseek-indexing-clearConfirmButton = Borrar índice
 zotseek-indexing-initStorage = Inicializando el almacenamiento…
 zotseek-indexing-deletingAll = Eliminando todos los embeddings…
@@ -386,32 +403,34 @@ zotseek-indexing-rebuildConfirmTitle = Reconstruir el índice de ZotSeek
 zotseek-indexing-rebuildConfirmMsg = Primero se borrará el índice del modelo actual en todas las bibliotecas personales y de grupo. Después se reconstruirá el índice de unos { $count } elementos en { $scope }. Se conservarán los índices de otros modelos.
 zotseek-indexing-rebuildOcrNotice = Una reconstrucción en modo de texto completo lee los archivos PDF de forma predeterminada. El texto indexado antes desde una caché OCR proporcionada manualmente puede desaparecer de la búsqueda de ZotSeek aunque las copias y la caché sigan disponibles.
 zotseek-indexing-rebuildConfirmButton = Reconstruir índice
-zotseek-indexing-strategyUpdateTitle = Estrategia de segmentación actualizada
-zotseek-indexing-strategyUpdateMessage = Total de elementos que se pueden actualizar en { $scope } = { $count }. El índice anterior de cada elemento se reemplaza cuando la actualización termina correctamente. Los índices existentes siguen disponibles para búsquedas.
+zotseek-indexing-strategyUpdateTitle = ZotSeek · Estrategia de fragmentación actualizada
+zotseek-indexing-strategyUpdateMessage = En { $scope }, { $count } elementos usan la estrategia anterior y se pueden actualizar.
 zotseek-indexing-strategyUpdateButton = Actualizar índice
-zotseek-indexing-strategyUpdateCloud = El texto se envía al proveedor en la nube configurado y puede generar cargos.
-zotseek-indexing-strategyUpdateResult = Elementos actualizados { $updated }. Entradas del índice anterior conservadas { $remaining }.
-zotseek-indexing-strategyUpdateUnavailable = No se han encontrado elementos que cumplan los requisitos para esta actualización en el ámbito seleccionado. El índice anterior sigue disponible para búsquedas.
-zotseek-indexing-strategyUpdateBlocked = Usa «Comprobar y actualizar el índice» en Ajustes para actualizar los índices anteriores.
+zotseek-indexing-strategyUpdateCloud = ZotSeek enviará el texto de la actualización a { $provider }. El proveedor puede cobrarte por el uso.
+zotseek-indexing-strategyUpdateResult = Procesados: { $processed }. Índices actualizados: { $updated }. Índices antiguos conservados: { $kept }.
+zotseek-indexing-strategyUpdateUnavailable = No hay índices antiguos que se puedan actualizar en el ámbito actual.
+zotseek-indexing-strategyUpdateBlocked =
+    · Hay índices antiguos pendientes
+    Ya hay una tarea de indexación en curso. Vuelve a intentarlo más tarde.
 zotseek-indexing-rebuildingTitle = Reconstruyendo el índice de ZotSeek
 zotseek-indexing-clearingExisting = Borrando el índice existente…
 zotseek-indexing-existingCleared = ✓ Índice del modelo actual borrado
 zotseek-indexing-loading = Cargando…
-zotseek-indexing-alreadyInProgress = La indexación ya está en curso…
+zotseek-indexing-alreadyInProgress = Ya hay una tarea de indexación en curso. Espera a que termine y vuelve a intentarlo.
 zotseek-indexing-selectItems = Selecciona los elementos que quieres indexar.
 zotseek-indexing-selectCollection = Selecciona primero una colección.
 
     (Haz clic en una colección de la barra lateral izquierda)
-zotseek-indexing-emptyCollection = La colección «{ $name }» no contiene elementos para indexar.
-zotseek-indexing-emptyCollections = Las { $count } colecciones seleccionadas no contienen elementos para indexar.
+zotseek-indexing-emptyCollection = La colección «{ $name }» no contiene referencias.
+zotseek-indexing-emptyCollections = Las { $count } colecciones seleccionadas no contienen referencias.
 zotseek-indexing-updateTitle = ZotSeek - Comprobar y actualizar el índice
 zotseek-indexing-updateConfirmMsg = ¿Comprobar y actualizar el índice para { $scope }? ZotSeek añadirá los elementos que falten, actualizará los elementos cuyos metadatos, notas o ajustes de indexación hayan cambiado, omitirá los elementos sin cambios y eliminará los registros de elementos borrados de Zotero o excluidos por las reglas de indexación. Los cambios en los ajustes de indexación pueden volver a calcular elementos existentes con los ajustes actuales.
-zotseek-indexing-updateConfirmButton = Comprobar y actualizar
+zotseek-indexing-updateConfirmButton = Comprobar y actualizar el índice
 zotseek-indexing-confirmCancel = Cancelar
 zotseek-indexing-scopeUser = tu biblioteca personal
 zotseek-indexing-scopeAll = todas tus bibliotecas (personales y de grupos)
 
-zotseek-indexing-configChangeTitle = ZotSeek - Ajustes de indexación modificados
+zotseek-indexing-configChangeTitle = ZotSeek · Cambios en los ajustes de indexación
 zotseek-indexing-configChangeMessage =
     { $affected ->
         [one] Hay que actualizar la configuración de un elemento ya indexado en { $scope }.
@@ -426,9 +445,14 @@ zotseek-indexing-configChangeMessage =
 zotseek-indexing-configChangeLater = Más tarde
 
 # Aviso mostrado al iniciar cuando se interrumpió una indexación masiva anterior.
-zotseek-resume-title = ZotSeek - Reanudar indexación
-zotseek-resume-message = Una indexación anterior se interrumpió. ZotSeek volverá a comprobar el ámbito { $scope } (número de elementos: { $count }) y reanudará las actualizaciones incompletas o fallidas. Los elementos que ya estén actualizados se omitirán. Si cancelas, el mantenimiento automático del índice también se omitirá en este inicio. ¿Reanudar ahora?
-zotseek-resume-confirm = Reanudar indexación
+zotseek-resume-title = ZotSeek · Reanudar la indexación
+zotseek-resume-message =
+    · La última indexación se interrumpió.
+
+    «Reanudar la indexación» comprueba { $count } elementos en { $scope } y solo procesa los pendientes o los que necesitan actualización.
+
+    Si pulsas «Más tarde» o cierras la ventana, ZotSeek volverá a preguntar al iniciarse.
+zotseek-resume-confirm = Reanudar la indexación
 zotseek-resume-scopeLibrary = tus bibliotecas
 zotseek-resume-scopeUserLibrary = tu biblioteca personal
 zotseek-resume-scopeCollection = la colección «{ $name }»
@@ -502,7 +526,7 @@ zotseek-export-ok =
 zotseek-export-cancel =
     .label = Cancelar
 zotseek-export-itemcountSimple = { $count } elementos → { $destination }
-zotseek-export-itemcountFiltered = { $kept } de { $total } elementos → { $destination } ({ $reasons })
+zotseek-export-itemcountFiltered = Se guardarán { $kept } de { $total } elementos en «{ $destination }». Motivos de exclusión: { $reasons }.
 zotseek-export-reasonOtherLibrary = { $count } en otras bibliotecas
 zotseek-export-reasonDeleted = { $count } eliminados
 zotseek-export-itemcountEmpty = No hay elementos que añadir.
@@ -580,22 +604,25 @@ zotseek-pref-brief-status-failed = Error al generar el resumen: { $error }
 zotseek-pref-brief-settings-saved = Configuración de resúmenes guardada.
 zotseek-pref-brief-cancelling = Cancelando la generación del resumen…
 zotseek-pref-brief-consent-title = ¿Permitir generar un resumen bibliográfico?
-zotseek-pref-brief-test-consent-title = ¿Probar la conexión de resúmenes bibliográficos?
-zotseek-pref-brief-test-consent-message = Esta prueba solo envía texto fijo a { $provider } y puede generar un pequeño cargo de API. No envía artículos, notas ni rutas de archivos. ¿Continuar?
+zotseek-pref-brief-test-consent-title = ZotSeek · Probar la conexión para las síntesis
+zotseek-pref-brief-test-consent-message = ZotSeek solo enviará un texto de prueba fijo a { $provider }. Puede aplicarse un pequeño cargo de API.
 zotseek-pref-brief-consent-message = Para generar un resumen, ZotSeek enviará a { $provider } el título, el resumen y el texto de las páginas PDF del artículo. Al crear plantillas de prompts, enviará las dos plantillas y tus respuestas del formulario. Tu cuenta BYOK puede incurrir en cargos, y una prueba de conexión también puede tener un pequeño coste. ¿Continuar?
 zotseek-pref-brief-testing = Probando la conexión…
 zotseek-pref-brief-test-failed = Error en la prueba de conexión: { $error }
 zotseek-pref-brief-connection-required = Verifica la conexión antes de generar un resumen.
 zotseek-pref-brief-import-failed = No se pudo importar el prompt: { $error }
-zotseek-pref-brief-reset-title = ¿Restaurar los prompts integrados?
-zotseek-pref-brief-reset-message = Tus prompts personalizados se sustituirán por los prompts integrados. ¿Continuar?
+zotseek-pref-brief-reset-title = ZotSeek · Restaurar las instrucciones integradas
+zotseek-pref-brief-reset-message =
+    Las instrucciones para artículos estándar y para revisiones o artículos teóricos volverán a las versiones integradas.
+
+    Se conservarán los archivos originales importados y los descargados.
 zotseek-pref-brief-reset-done = Prompts integrados restaurados.
 
 ## Literature brief menu and runtime status
 
 zotseek-menu-generateBrief = Generar resumen bibliográfico
 zotseek-brief-disabled = Los resúmenes bibliográficos están desactivados.
-zotseek-brief-busy = Ya hay otra tarea de resumen bibliográfico en ejecución.
+zotseek-brief-busy = Hay una tarea de síntesis en curso. Espera a que termine y vuelve a intentarlo.
 zotseek-brief-connection-required = Verifica la conexión del resumen bibliográfico antes de generar.
 zotseek-brief-start-failed = No se pudo iniciar la generación del resumen bibliográfico: { $error }
 zotseek-brief-cancelling = Cancelando la generación del resumen bibliográfico…
@@ -607,29 +634,29 @@ zotseek-brief-progress-active = Procesando: { $title }
 zotseek-brief-progress-latest = { $title }: { $status }
 zotseek-brief-progress-latest-with-reason = { $title }: { $status } ({ $reason })
 zotseek-brief-progress-complete = Tarea de resumen bibliográfico completada.
-zotseek-brief-summary-title = Resultados del resumen bibliográfico
-zotseek-brief-summary-message = Correctos: { $success } · Fallidos: { $failed } · Omitidos: { $skipped } · Cancelados: { $cancelled }
+zotseek-brief-summary-title = ZotSeek · Resultados de las síntesis
+zotseek-brief-summary-message = Generadas: { $success }, fallidas: { $failed }, omitidas: { $skipped }.
 zotseek-brief-usage-heading = Uso de tokens informado por el proveedor:
-zotseek-brief-usage-input = Entrada: { $tokens }
-zotseek-brief-usage-output = Salida: { $tokens }
-zotseek-brief-usage-reasoning = Razonamiento: { $tokens } (se muestra por separado; no se vuelve a sumar)
-zotseek-brief-usage-total = Total: { $tokens }
+zotseek-brief-usage-input = Entrada { $tokens }
+zotseek-brief-usage-output = salida { $tokens }
+zotseek-brief-usage-reasoning = razonamiento { $tokens } (por separado)
+zotseek-brief-usage-total = Total comunicado por el proveedor: { $tokens } tokens.
 zotseek-brief-usage-total-unavailable = Total: el proveedor no devolvió un valor utilizable
 zotseek-brief-usage-requests = Uso utilizable devuelto: { $reported } de { $total } solicitudes
-zotseek-brief-usage-incomplete = { $count } solicitud(es) adicional(es) no devolvieron uso utilizable. Las cifras pueden estar incompletas y no equivalen a la factura final.
+zotseek-brief-usage-incomplete = El uso incluye las { $reported } de { $total } solicitudes para las que el proveedor informó del consumo.
 zotseek-brief-status-success = Correcto
 zotseek-brief-status-failed = Fallido
 zotseek-brief-status-skipped = Omitido
 zotseek-brief-status-cancelled = Cancelado
 zotseek-brief-skip-reason-insufficient-text = sin texto PDF extraíble
-zotseek-brief-skip-reason-existing-note = ya tiene una nota hija
+zotseek-brief-skip-reason-existing-note = Ya hay una síntesis de ZotSeek
 zotseek-brief-skip-reason-no-main-pdf = sin PDF principal
 zotseek-brief-select-one = Selecciona un artículo normal o un adjunto PDF.
 zotseek-brief-invalid-selection = El elemento seleccionado no es un artículo ni un adjunto PDF válido.
-zotseek-brief-existing-note-title = Nota de resumen existente
-zotseek-brief-existing-note-message = Este artículo ya tiene una nota hija. ¿Crear otra nota de resumen bibliográfico?
+zotseek-brief-existing-note-title = Ya hay notas secundarias
+zotseek-brief-existing-note-message = Esta referencia ya tiene notas. ¿Quieres crear una nota de síntesis aparte?
 zotseek-brief-select-collection = Selecciona primero una colección.
-zotseek-brief-no-eligible = No se encontraron artículos válidos en la colección seleccionada.
+zotseek-brief-no-eligible = La colección seleccionada no contiene referencias que se puedan sintetizar. Añade referencias o selecciona otra colección.
 zotseek-brief-preparation-changed = El proveedor, el modelo o el límite de salida cambió durante la preparación. Inicia de nuevo la generación y vuelve a confirmar.
 zotseek-brief-generation-confirm-title = ¿Confirmar el envío y la generación de resúmenes?
 zotseek-brief-generation-confirm-message = Se generarán resúmenes para { $count } artículo(s) y se enviarán títulos, resúmenes y texto de páginas PDF a { $provider } (modelo: { $model }). Entrada estimada: unos { $inputTokens } tokens; límite de salida por solicitud: { $outputTokens }; mínimo previsto: { $requests } solicitud(es). La estimación es orientativa. La cuenta BYOK puede generar cargos; prevalecen el uso y la factura del proveedor. ¿Continuar?
@@ -704,3 +731,227 @@ zotseek-brief-skip-reason-garbled-text = PDF text is too garbled to understand r
 zotseek-pref-brief-model-needs-test = connection test required
 zotseek-brief-wizard-service-restored = The current provider and model passed the test. Your existing prompts remain active and brief setup is ready.
 zotseek-brief-wizard-setup-damaged = The existing prompt setup needs repair. Choose the built-in prompts or create a new pair to continue.
+
+zotseek-pref-cloudRemoveApiKeyButton = Eliminar clave de API
+
+zotseek-pref-cloudReplaceApiKeyTitle = ZotSeek · Cambiar la clave de API de la nube
+
+zotseek-pref-cloudReplaceApiKeyMessage = Pega la nueva clave de API de { $provider }. Zotero la guarda cifrada en su almacén de credenciales.
+
+zotseek-pref-cloudReplaceApiKeyStopsBrief = Si se guarda la nueva clave, se detendrá la tarea de síntesis en curso.
+
+zotseek-pref-cloudConsentCustomTitle = ZotSeek · Activar un modelo en la nube personalizado
+
+zotseek-pref-cloudConsentNewEndpointTitle = ZotSeek · Confirmar la nueva dirección de la nube
+
+zotseek-pref-cloudConsentNewEndpointMessage =
+    Ha cambiado la dirección del servicio. Si continúas, ZotSeek enviará tu clave de API, el texto que se va a indexar y las consultas semánticas o híbridas a la nueva dirección:
+
+    { $endpoint }
+
+    ZotSeek no puede verificar cómo trata los datos el servicio. Las pruebas solo envían un texto fijo. El proveedor puede cobrar.
+
+zotseek-pref-cloudConsentContinue = Aceptar y continuar
+
+zotseek-indexing-cloudCostTitle = ZotSeek · Costes de indexación en la nube
+
+zotseek-indexing-cloudCostMessage = Si la actualización necesita nuevos vectores, ZotSeek enviará el texto correspondiente a { $provider }. El proveedor puede cobrarte por el uso.
+
+zotseek-indexing-cloudCostContinue = Continuar con la actualización
+
+zotseek-search-serverNeedsConfiguration = Local Server no está configurado. Abre «Ajustes → Modelos» o cambia a la búsqueda solo por palabras clave.
+
+zotseek-search-cloudUnavailable = La búsqueda ha fallado. El servicio en la nube no está disponible temporalmente. Vuelve a intentarlo más tarde.
+
+zotseek-search-cloudCredentialError = La búsqueda ha fallado. Revisa la clave de API de la nube y sus permisos en los ajustes de ZotSeek.
+
+zotseek-search-failedTryAgain = La búsqueda ha fallado. Vuelve a intentarlo.
+
+zotseek-search-located = Se localizaron { $found } elementos en la biblioteca.
+
+zotseek-search-locatedWithMissing = Se localizaron { $found } elementos en la biblioteca. No se encontraron { $missing }.
+
+zotseek-export-statusReasons = Elementos omitidos: { $reasons }.
+
+zotseek-indexing-collectionReadFailed = No se pudo leer la colección «{ $name }». Vuelve a intentarlo más tarde.
+
+zotseek-indexing-collectionsReadFailed = No se pudieron leer las { $count } colecciones seleccionadas. Vuelve a intentarlo más tarde.
+
+zotseek-indexing-scopeCollection = la colección «{ $name }»
+
+zotseek-indexing-configChangeChunkReason = · Se ha elevado el límite de fragmentos
+
+zotseek-indexing-configChangeReason = · Han cambiado los ajustes de indexación
+
+zotseek-indexing-configChangeMixed = En { $scope }, se deben reprocesar { $rebuild } elementos y { $reuse } pueden conservar su índice.
+
+zotseek-indexing-configChangeReprocess = En { $scope }, se deben reprocesar { $rebuild } elementos.
+
+zotseek-indexing-configChangeReuse = En { $scope }, { $reuse } elementos pueden conservar su índice sin reprocesarse.
+
+zotseek-indexing-configChangeFollowup = «Comprobar y actualizar el índice» también indexa los elementos nuevos y quita las entradas de los elementos eliminados o excluidos.
+
+zotseek-indexing-strategyUpdateSelected = De los elementos seleccionados, { $count } usan la estrategia anterior y se pueden actualizar.
+
+zotseek-indexing-strategyUpdatePreserve = ZotSeek procesa cada elemento por separado y reemplaza el índice antiguo solo tras una actualización correcta. Hasta entonces seguirá disponible en las búsquedas. Si falta el texto del PDF, se conserva el índice antiguo.
+
+zotseek-indexing-resultChecked = Elementos comprobados: { $count }
+
+zotseek-indexing-resultNew = Nuevos índices: { $count } elementos
+
+zotseek-indexing-resultUpdated = Índices existentes actualizados: { $count }
+
+zotseek-indexing-resultRemoved = Entradas de índice retiradas: { $count }
+
+zotseek-indexing-resultFailed = Elementos con errores: { $count }
+
+zotseek-indexing-resultExcludedBooks = Libros excluidos por los ajustes actuales: { $count }.
+
+zotseek-indexing-truncationAdvice = Para indexar más contenido, aumenta el límite de fragmentos y vuelve a actualizar el índice.
+
+zotseek-indexing-incompleteTitle = Indexación incompleta en { $count } elementos
+
+zotseek-indexing-reasonSeparator = { ", " }
+
+zotseek-indexing-failureCount = { $reason }: { $count }
+
+zotseek-indexing-failure-no-text = Sin texto aprovechable
+
+zotseek-indexing-failure-embedding = Error al calcular los vectores
+
+zotseek-indexing-failure-storage = Error al guardar el índice
+
+zotseek-indexing-failure-preserved = Índice anterior conservado
+
+zotseek-indexing-failure-other = Indexación incompleta
+
+zotseek-pref-indexActivity =
+    .label = Registro de actividad
+
+zotseek-indexing-activityTitle = ZotSeek · Registro de actividad
+
+zotseek-indexing-activityOpenTask = Ver registro
+
+zotseek-indexing-activityEmpty = No hay tareas de indexación recientes.
+
+zotseek-indexing-activityReadError = No se pudo abrir el registro de actividad.
+
+zotseek-indexing-activitySaved = Índice guardado o actualizado
+
+zotseek-indexing-activityInterrupted = La indexación se ha interrumpido.
+
+zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
+
+zotseek-indexing-activityCounts = Comprobados: { $checked }, guardados o actualizados: { $saved }, fallidos: { $failed }, retirados: { $removed }.
+
+zotseek-indexing-activityKind-update = Actualización del índice
+
+zotseek-indexing-activityKind-rebuild = Reconstrucción del índice
+
+zotseek-indexing-activityKind-startup = Comprobación del índice al iniciar
+
+zotseek-indexing-activityKind-strategy = Actualización de la fragmentación
+
+zotseek-indexing-removeConfirmTitle = Retirar índices de ZotSeek
+
+zotseek-indexing-removeConfirmButton = Retirar índices
+
+zotseek-indexing-removeConfirmMessage = De los { $selected } elementos seleccionados, { $indexed } están indexados. Se retirarán sus { $indexed } índices de ZotSeek de todos los modelos.
+
+zotseek-indexing-removeResult = Índices retirados: { $count } elementos
+
+zotseek-indexing-removeNotIndexed = Ya estaban sin índice: { $count } elementos
+
+zotseek-pref-purgeOrphansTitle = Limpiar índices huérfanos
+
+zotseek-pref-purgeOrphansConfirm = Limpiar
+
+zotseek-pref-purgeOrphansMessage = Se borrarán permanentemente { $count } entradas del índice de ZotSeek sin una referencia correspondiente.
+
+zotseek-pref-purgeOrphansResult = Se limpiaron { $count } entradas de índice huérfanas.
+
+zotseek-pref-purgeOrphansError = No se pudieron limpiar los índices huérfanos.
+
+zotseek-pref-compactionError = No se pudo compactar la base de datos. Vuelve a intentarlo más tarde.
+
+zotseek-pref-compactionResult = Se compactó de { $before } MB a { $after } MB y se liberaron { $saved } MB.
+
+zotseek-pref-modelBuildCloudTitle = ZotSeek · Crear el índice del modelo en la nube
+
+zotseek-pref-modelBuildLocalTitle = ZotSeek · Crear el índice del modelo local
+
+zotseek-pref-modelFillCloudTitle = ZotSeek · Completar el índice del modelo en la nube
+
+zotseek-pref-modelFillLocalTitle = ZotSeek · Completar el índice del modelo local
+
+zotseek-pref-modelBuildCloud = Crear con el modelo en la nube
+
+zotseek-pref-modelBuildLocal = Crear índice
+
+zotseek-pref-modelFillCloud = Completar con el modelo en la nube
+
+zotseek-pref-modelFillLocal = Completar índice
+
+zotseek-pref-modelBuildLater = No crear ahora
+
+zotseek-pref-modelFillLater = No completar ahora
+
+zotseek-pref-modelCoveragePreserve = Se ha cambiado al nuevo modelo. Se conservan los índices del modelo anterior.
+
+zotseek-pref-modelCoverageEmpty = Ninguna de las { $total } referencias indexadas tiene índice para el nuevo modelo.
+
+zotseek-pref-modelCoveragePartial = De las { $total } referencias indexadas, { $missing } siguen sin índice para el nuevo modelo.
+
+zotseek-pref-modelCoverageBuild = ZotSeek indexará las referencias que cumplan los requisitos en segundo plano.
+
+zotseek-pref-modelCoverageFill = ZotSeek terminará de indexar en segundo plano las referencias que cumplan los requisitos.
+
+zotseek-pref-modelCoverageCloud = ZotSeek enviará en segundo plano el texto que necesita indexar a { $provider }. El proveedor puede cobrarte por el uso.
+
+zotseek-pref-modelCoverageStartError = No se pudo iniciar la indexación. Abre de nuevo los ajustes de ZotSeek e inténtalo otra vez.
+
+zotseek-pref-removeModel = Retirar modelo
+
+zotseek-pref-removeModelMessage =
+    Al retirar { $model } se borrarán ambos elementos:
+
+    · Los archivos descargados del modelo
+    · Los índices de ZotSeek que creó este modelo en todas las bibliotecas
+
+zotseek-indexing-similarUnindexedTitle = ZotSeek · Elemento sin indexar
+
+zotseek-indexing-similarUnindexedMessage =
+    «{ $title }» no tiene índice para el modelo actual.
+
+    Tras indexar este elemento, ZotSeek buscará referencias similares.
+
+zotseek-indexing-similarIndexNow = Indexar ahora
+
+zotseek-indexing-similarCloud = ZotSeek enviará a { $provider } el texto necesario para calcular los vectores. Es posible que se apliquen cargos.
+
+zotseek-brief-existing-note-continue = Continuar
+
+zotseek-brief-generation-confirm-count = ZotSeek generará síntesis para { $count } referencias.
+
+zotseek-brief-generation-confirm-with-notes = ZotSeek generará síntesis para { $count } referencias. { $notes } ya tienen notas de lectura.
+
+zotseek-brief-generation-confirm-details =
+    ZotSeek enviará títulos, resúmenes y texto de páginas PDF a { $provider } (modelo: { $model }). Se estiman { $inputTokens } tokens de entrada, un máximo de { $outputTokens } tokens de salida por solicitud y al menos { $requests } solicitudes.
+
+    Tu cuenta puede tener cargos. Los costes se rigen por la factura del proveedor.
+
+zotseek-pref-brief-test-confirm = Iniciar prueba
+
+zotseek-pref-brief-reset-confirm = Restaurar las instrucciones integradas
+
+zotseek-brief-summary-with-cancelled = Generadas: { $success }, fallidas: { $failed }, omitidas: { $skipped }, canceladas: { $cancelled }.
+
+zotseek-brief-usage-detail-line = { $details }.
+
+zotseek-brief-usage-none = El proveedor no informó del uso de tokens. Consulta su factura para conocer los cargos.
+
+zotseek-brief-cannot-start-title = ZotSeek · Generar síntesis de referencias
+
+zotseek-pref-cloudApiKeyAccept = Aceptar
+
+zotseek-pref-cloudEndpointApprovalRequired = Confirma primero la URL actual del servicio en la nube en los ajustes de ZotSeek.

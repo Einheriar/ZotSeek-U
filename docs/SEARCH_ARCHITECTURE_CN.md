@@ -840,6 +840,8 @@ Full 模式的完整提取和 Child Note 增量替换共用同一个配额分配
 
 策略升级提示提供「更新索引」与「稍后」。确认后，插件只处理当前索引范围内已有索引且可判断为旧策略的条目，逐条完成原子替换。全文条目优先使用已记录的 OCR 缓存来源；只有新分块覆盖旧 PDF 文本才替换该条。来源不可用、无法确认版本或超出范围的旧索引继续保留。
 
+从设置发起检查时，本地模型直接执行，Cloud 模型仅提示一次费用。启动和模型切换仅在当前范围存在可更新旧条目时显示策略提示。右键选定范围内没有可更新的旧索引时，普通核对仍可处理该范围的其他条目。策略更新报告本轮实际处理、替换与保留数。安全暂停保存原任务范围；启动恢复重新检查该范围并跳过最新条目，稍后或关窗都保留记录。
+
 References v2、页眉页脚 v1 与同页装箱是默认开启的内部生产开关，可以独立关闭用于确定性 benchmark 回放。旧 chunker 的 References 规则对前处理后的页面显式禁用，防止同一内容被过滤两次。持久化的 PDF chunk 保留其 1 起始的物理 `pageNumber`；Summary 与 Note chunk 不会获得合成的 PDF 页码。
 
 ### 截断检测（每篇最大 chunk 数）
@@ -1264,7 +1266,7 @@ Issue #42 在进程内 ChromeWorker 之外为 `ModelConfig` 增加了第二个 `
 
 **选择与模型身份：**模型菜单即使槽位为 `NONE` 或 `UNKNOWN` 也持久化稳定的 `server-slot` 选择值。ready 的模板提供单独的显式 `server:` 前缀 id（例如 `server:nomic-embed-text-v1.5-lmstudio`）；只有这个真实 id 在 `chunks.model_id`、覆盖率和搜索中标识向量空间。占位选择 id 永远不会写入数据库。如果实际模型或其输出维度变化，模板应使用新 id 并接受自己的索引 pass。之前的 ONNX 与 server 分区保持不动。
 
-**不完整选择的行为：**允许选择不完整的 Local Server 槽位并跨重启保留，但绝不会回退到 ONNX 模型。点击槽位或显式开始索引、语义/hybrid 搜索或相似文献搜索，会显示本地化的配置摘要（含模板路径和**打开文件所在位置**操作）；Close 与标题栏关闭路径只关闭提示。设置路径暴露同样的文件管理器操作。原始校验细节不会插入本地化 UI 文本，而 MCP/REST 仍以文本返回技术错误。启动与后台核对不显示模态框，并跳过需要 embedding 的工作；仅关键词搜索保持可用。损坏的 Local Server 模板在选中本地模型时是惰性的。
+**不完整选择的行为：**允许选择不完整的 Local Server 槽位并跨重启保留。点击槽位或显式开始索引、查找相似文献时，居中提示显示模板路径和「打开文件所在位置」。搜索窗口的语义或混合检索仅在窗口内提示设置模型或改用关键词。关闭提示保留模型选择，关键词搜索可用。MCP/REST 仍以文本返回技术错误。后台跳过需要 embedding 的工作。
 
 **前缀处理：**`queryPrefix` 和 `docPrefix` 是必需的模板字段，可以显式为空。ZotSeek 不会从模型名推断它们。客户端通过 ONNX 模型使用的同一 `applyPrefix()` 路径应用配置的任务前缀，因此 server 收到的是最终文本。`docPrefix` 是索引策略指纹的一部分，因此变化会触发核对；`queryPrefix` 只影响未来查询，不会使已存储的文档 embedding 失效。
 
@@ -1289,6 +1291,8 @@ Cloud 是第三个独立的 `ModelConfig.runtime`，组织为 provider/模型目
 共享客户端执行每个 profile 配置的批量大小：Bailian 默认 20 输入，OpenAI 与 Gemini 为 10，未配置的 Custom 端点在用户提供其契约之前保守地从 1 开始。它恢复 provider 响应顺序（Bailian `text_index`、OpenAI `index`、Gemini 输入顺序），只接受恰好等于配置有限维度的非零向量。网络错误、429 和 5xx 响应使用有界重试；确定性 4xx 响应立即失败。provider 响应体被缩减为有界的安全错误码，因此文本、查询和凭据永远不会被复制进日志或用户错误。连接探针以两个独立请求提交一个固定 document 字符串和一个固定 query 字符串，并要求两者返回相同维度。
 
 API key 是 BYOK，每个 provider 一条加密 Login Manager 条目（login username 是 provider id），因此各 provider 保持独立密钥，切换 provider 不会覆盖另一个 provider 的凭据；历史上的 Bailian 条目已符合该方案。较新的 Zotero 版本使用 `Zotero.OSKeyStore`，而 Zotero 9.0 使用内置 Mozilla `OSKeyStore.sys.mjs` 兼容路径并只接受带 ZotSeek 版本标记的密文。设置页按 provider 只显示首尾各五个字符加固定遮罩的中间部分。同意与连接验证按 provider 存储（Bailian 有只读旧回退），Cloud 初始化在没有当前 provider 的同意、验证和已配置目录选择时拒绝进行。
+
+自定义 OpenAI 兼容 Embedding 的授权还会绑定含 `/embeddings` 路径的完整请求地址。仅有旧的服务商级授权时，或地址发生变化时，必须重新确认；该地址获准前，连接测试和索引、搜索均不会向其发出嵌入请求。
 
 启动维护有第二个 Cloud 专属授权（默认禁用），位于全局自动维护偏好之外。手动索引与搜索仍是显式操作。Cloud 完整重建只显示估计的论文数。它不会先清空数据库：一篇论文的全部 chunk 必须完成并通过校验后，`replaceItemModelChunks()` 才原子替换该论文/模型对。因此失败或取消会保留之前完整的论文索引，已完成的论文和所有其他模型分区保持可用。
 

@@ -35,6 +35,7 @@ import {
   getItemChunkLimit,
   getIndexingMode,
   usesBookChunkLimit,
+  FULL_MODE_NOTE_CHUNK_LIMIT,
   type ChunkStrategyState,
   type IndexingMode,
 } from './utils/chunker';
@@ -44,7 +45,9 @@ import {
   isCanonicalIndexingMode,
   normalizeStoredIndexingMode,
 } from './utils/indexing-mode';
-import { autoIndexManager, IndexCallbackResult } from './core/auto-index-manager';
+import { autoIndexManager, IndexCallbackResult, type StartupCheckResult } from './core/auto-index-manager';
+import { createIndexActivityID, saveIndexActivity, type IndexActivityKind, type IndexItemAttempt } from './core/index-activity';
+import { openIndexActivity } from './ui/index-activity';
 import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
 import {
   isModelOperationalForRestore,
@@ -56,6 +59,7 @@ import {
 } from './core/ocr-backup-restore';
 import {
   getCloudProvider,
+  getCloudProviderLabel,
   hasCurrentCloudConsent,
   isCloudConnectionVerified,
   isCloudModelConfigured,
@@ -148,7 +152,6 @@ import {
   BulkIndexScope,
   BULK_INDEX_PENDING_PREF,
   isBulkIndexScope,
-  shouldClearBulkIndexScope,
   shouldClearMatchingBulkIndexScope,
   shouldRecordBulkIndexScope,
 } from './utils/bulk-index-resume';
@@ -161,6 +164,10 @@ interface IndexingExecutionOptions {
   headless?: boolean;
   extractionContext?: ExtractionContext;
   updateChunkStrategy?: boolean;
+  strategyScopeChecked?: boolean;
+  activityKind?: IndexActivityKind;
+  activityScope?: string;
+  reportInSummary?: boolean;
   expectedModelId?: string;
   expectedMode?: IndexingMode;
   onFailure?: (stage: 'preflight' | 'configuration' | 'extraction' | 'embedding' | 'storage') => void;
@@ -185,6 +192,7 @@ function createNoopIndexProgressWindow(): any {
 }
 import {
   briefService,
+  getBriefChildNoteState,
   summarizeBriefJobUsage,
   type BriefGenerationPreparation,
   type BriefGenerationRequest,
@@ -192,21 +200,10 @@ import {
 } from './core/brief-service';
 import type { BriefSchedulerProgress } from './core/brief-generation-scheduler';
 
-/**
- * Read live Child Notes through Zotero's item API.  A missing/invalid API is
- * treated as an error rather than as "no notes", because generating another
- * external brief in that state could silently bypass the duplicate safeguard.
- */
-function hasBriefChildNotes(parent: any): boolean {
-  if (!parent || typeof parent.getNotes !== 'function') return false;
-  const noteIDs = parent.getNotes();
-  if (!Array.isArray(noteIDs)) throw new Error('Zotero returned an invalid Child Note list.');
-  const items = getZotero()?.Items;
-  if (!items || typeof items.get !== 'function') throw new Error('Zotero Note lookup is unavailable.');
-  return noteIDs.some((id: number) => {
-    const note = items.get(id);
-    return !!note && note.deleted !== true && note.isDeleted?.() !== true;
-  });
+function indexFailureMessage(error: { code?: string; message?: string } | undefined): string {
+  return error?.code === 'CLOUD_DISCLOSURE_REQUIRED'
+    ? getString('pref-cloudEndpointApprovalRequired')
+    : getString('indexing-failed', { error: String(error?.message || error) });
 }
 
 /**
@@ -874,7 +871,7 @@ class ZotSeekPlugin {
           : getString('resume-scopeLibrary');
       } else if (scope.type === 'collections') {
         // Same helper as onIndexCollection, so the two can never drift.
-        items = await collectCollectionItems(this.zoteroAPI, scope.collections);
+        items = await collectCollectionItems(this.zoteroAPI, scope.collections, true);
         label = getString('resume-scopeCollections', { count: scope.collections.length });
       } else if (scope.type === 'items') {
         const localIDs = scope.items
@@ -883,7 +880,7 @@ class ZotSeekPlugin {
         items = localIDs.length > 0 ? await Z.Items.getAsync(localIDs) : [];
         label = getString('resume-scopeItems');
       } else {
-        items = await this.zoteroAPI.getCollectionItems(scope.collectionId, scope.libraryId);
+        items = await this.zoteroAPI.getCollectionItems(scope.collectionId, scope.libraryId, true);
         const collection = await Z.Collections.getAsync(scope.collectionId);
         label = collection?.name
           ? getString('resume-scopeCollection', { name: collection.name })
@@ -915,27 +912,36 @@ class ZotSeekPlugin {
       getString('resume-title'),
       getString('resume-message', { count: scopedItems.length, scope: label }),
       getString('resume-confirm'),
-      getString('indexing-confirmCancel'),
+      getString('indexing-configChangeLater'),
     );
 
     if (!proceed) {
-      try { Z.Prefs.clear(BULK_INDEX_PENDING_PREF, true); } catch { /* ignore */ }
-      this.logger.info('User declined resume — clearing marker');
+      this.logger.info('User deferred resume; keeping the recorded scope');
       return true;
     }
 
     this.logger.info(`Resuming bulk index reconciliation for ${scopedItems.length} items (${label})`);
-    const result = await this.indexItems(scopedItems, scope);
-    if (result && shouldClearBulkIndexScope(result)) {
-      try { Z.Prefs.clear(BULK_INDEX_PENDING_PREF, true); } catch { /* ignore */ }
+    if (!await this.ensureChunkStrategyWritable(false)) {
+      const status = await this.getActiveChunkStrategyStatus();
+      if (status) {
+        const expectedMode = getIndexingMode(Z);
+        const ordinary = await this.offerChunkStrategyUpdate(status, {
+          items: scopedItems, scopeLabel: label, bulkScope: scope, confirmed: true, ordinaryIfEmpty: true,
+        });
+        if (ordinary) await this.indexItems(ordinary.safeItems, scope, false, undefined, {
+          strategyScopeChecked: true, expectedModelId: status.modelId, expectedMode, activityScope: label,
+        });
+      }
+    } else {
+      await this.indexItems(scopedItems, scope, false, undefined, { activityScope: label });
     }
     return true;
   }
 
   /** Initialize the one-shot startup reconciliation manager. */
   private initAutoIndexManager(): void {
-    autoIndexManager.setIndexCallback(async (items: any[]) => {
-      return this.indexItemsSilent(items, true);
+    autoIndexManager.setIndexCallback(async (items: any[], reportInSummary) => {
+      return this.indexItemsSilent(items, true, reportInSummary);
     });
     autoIndexManager.setNoteIndexCallback(async (items: any[]) => {
       return this.indexNoteChangesSilent(items);
@@ -947,7 +953,7 @@ class ZotSeekPlugin {
         ? this.zoteroAPI.getAllLibraryItems()
         : this.zoteroAPI.getLibraryItems(Z.Libraries.userLibraryID);
     });
-    autoIndexManager.setStartupConfigChangeCallback(({ affected, rebuildRequired }) => {
+    autoIndexManager.setStartupConfigChangeCallback(({ affected, rebuildRequired, reason }) => {
       const Z = getZotero();
       const scopeLabel = this.getIndexScope() === 'all'
         ? getString('indexing-scopeAll')
@@ -956,11 +962,15 @@ class ZotSeekPlugin {
         Services?.prompt,
         Z?.getMainWindow(),
         getString('indexing-configChangeTitle'),
-        getString('indexing-configChangeMessage', {
-          affected,
-          rebuildRequired,
-          scope: scopeLabel,
-        }),
+        [
+          getString(reason === 'max-chunks-increased' ? 'indexing-configChangeChunkReason' : 'indexing-configChangeReason'),
+          getString(rebuildRequired === 0 ? 'indexing-configChangeReuse'
+            : rebuildRequired === affected ? 'indexing-configChangeReprocess' : 'indexing-configChangeMixed', {
+            scope: scopeLabel, rebuild: rebuildRequired, reuse: affected - rebuildRequired,
+          }),
+          '',
+          getString('indexing-configChangeFollowup'),
+        ].join('\n'),
         getString('indexing-updateConfirmButton'),
         getString('indexing-configChangeLater'),
       );
@@ -973,6 +983,10 @@ class ZotSeekPlugin {
       // explicit scoped reconciliation.
       itemTreeIndexColumn.invalidate();
     });
+    autoIndexManager.setStartupResultCallback((result, startedAt) => this.reportIndexActivity(
+      result, 'startup', getString(this.getIndexScope() === 'all' ? 'indexing-scopeAll' : 'indexing-scopeUser'),
+      startedAt, result.indexedNew + result.rebuilt + result.baselined + result.removed + result.failed > 0,
+    ));
 
     // Set vector store reference for checking indexed status
     if (this.vectorStore) {
@@ -1073,17 +1087,20 @@ class ZotSeekPlugin {
     };
   }
 
-  private async offerChunkStrategyUpdate(status: { modelId: string; metadataKey: string; storedVersion?: number }): Promise<void> {
+  private async offerChunkStrategyUpdate(
+    status: { modelId: string; metadataKey: string; storedVersion?: number },
+    requested?: { items: any[]; scopeLabel: string; bulkScope?: BulkScope; selected?: boolean; confirmed?: boolean; ordinaryIfEmpty?: boolean },
+  ): Promise<{ safeItems: any[] } | null> {
     const store = this.vectorStore;
     const Z = getZotero();
-    if (!store || !Z || !this.ensureOperationalModel(false)) return;
+    if (!store || !Z || !this.ensureOperationalModel(false)) return null;
     const operationToken = this.tryBeginIndexOperation(false);
-    if (!operationToken) return;
+    if (!operationToken) return null;
     const { modelId, metadataKey, storedVersion } = status;
     const mode = getIndexingMode(Z);
     try {
-      const target = await this.getLibraryIndexTarget();
-      if (!target || getActiveModelId() !== modelId) return;
+      const target = requested ?? await this.getLibraryIndexTarget();
+      if (!target || getActiveModelId() !== modelId) return null;
       const exclusion = readIndexExclusionPolicy(Z);
       const byIdentity = new Map<string, any>();
       for (const item of target.items) {
@@ -1092,6 +1109,7 @@ class ZotSeekPlugin {
         if (identity) byIdentity.set(`${identity.libraryKey}|${identity.itemKey}`, item);
       }
       const candidates: any[] = [];
+      const legacyIds = new Set<number>();
       let pending = 0;
       for (const identity of await store.getIndexedIdentities(modelId)) {
         const { libraryKey, itemKey } = identity;
@@ -1100,23 +1118,32 @@ class ZotSeekPlugin {
         if (version === CHUNK_STRATEGY_VERSION) continue;
         pending++;
         const item = byIdentity.get(`${libraryKey}|${itemKey}`);
-        if (item && version !== undefined && version < CHUNK_STRATEGY_VERSION) candidates.push(item);
+        if (item) {
+          legacyIds.add(item.id);
+          if (version !== undefined && version < CHUNK_STRATEGY_VERSION) candidates.push(item);
+        }
       }
-      if (getActiveModelId() !== modelId || getIndexingMode(Z) !== mode) return;
+      if (getActiveModelId() !== modelId || getIndexingMode(Z) !== mode) return null;
       if (pending === 0) {
         await store.setMetadata(metadataKey, CHUNK_STRATEGY_VERSION);
         autoIndexManager.setChunkStrategyBlocked(false);
-        return;
+        return requested ? { safeItems: target.items } : null;
       }
       if (candidates.length === 0) {
+        if (requested?.ordinaryIfEmpty) {
+          return { safeItems: target.items.filter(item => !legacyIds.has(item.id)) };
+        }
         showQuickNotification(getString('indexing-strategyUpdateUnavailable'), 'fail');
-        return;
+        return null;
       }
-      let message = getString('indexing-strategyUpdateMessage', { count: candidates.length, scope: target.scopeLabel });
-      if (getActiveModel().runtime === 'cloud') {
-        message += '\n\n' + getString('indexing-strategyUpdateCloud');
+      let message = getString(requested?.selected ? 'indexing-strategyUpdateSelected' : 'indexing-strategyUpdateMessage',
+        { count: candidates.length, scope: target.scopeLabel });
+      message += '\n\n' + getString('indexing-strategyUpdatePreserve');
+      const cloudProvider = getActiveModel().cloudProvider;
+      if (cloudProvider) {
+        message += '\n\n' + getString('indexing-strategyUpdateCloud', { provider: getCloudProviderLabel(cloudProvider) });
       }
-      const confirmed = openIndexConfirmationPrompt(
+      const confirmed = requested?.confirmed || openIndexConfirmationPrompt(
         Services?.prompt,
         Z.getMainWindow(),
         getString('indexing-strategyUpdateTitle'),
@@ -1124,16 +1151,20 @@ class ZotSeekPlugin {
         getString('indexing-strategyUpdateButton'),
         getString('indexing-configChangeLater'),
       );
-      if (!confirmed || getActiveModelId() !== modelId || getIndexingMode(Z) !== mode) return;
+      if (!confirmed || getActiveModelId() !== modelId || getIndexingMode(Z) !== mode) return null;
 
+      const startedAt = new Date().toISOString();
+      const bulkScope = 'bulkScope' in target ? target.bulkScope : undefined;
       const result = await autoIndexManager.reconcileItems(candidates, {
         updateChunkStrategy: true,
         forceFull: true,
         operationToken,
-        fullIndexCallback: items => this.indexItemsCandidates(items, undefined, {
+        captureActivity: true,
+        fullIndexCallback: items => this.indexItemsCandidates(items, bulkScope, {
           expectedModelId: modelId,
           expectedMode: mode,
           updateChunkStrategy: true,
+          reportInSummary: true,
         }),
       });
       const remaining = pending - result.rebuilt;
@@ -1143,15 +1174,84 @@ class ZotSeekPlugin {
       }
       itemTreeIndexColumn.invalidate();
       await store.prepareLexicalIndex();
+      await this.reportIndexActivity(result, 'strategy', target.scopeLabel, startedAt, false);
+      if (bulkScope) this.clearCompletedBulkScope(bulkScope, result);
+      if (result.skipped || result.paused) return null;
+      const kept = result.activity?.filter(item => item.reason).length ?? 0;
       showQuickNotification(getString('indexing-strategyUpdateResult', {
+        processed: result.rebuilt + kept,
         updated: result.rebuilt,
-        remaining,
-      }), remaining ? 'fail' : 'success');
+        kept,
+      }), kept ? 'fail' : 'success', 5000, { desktop: true });
     } catch (error: any) {
       this.logger.error(`Chunk strategy update failed: ${error?.message || error}`);
-      this.showAlert(getString('indexing-failed', { error: error?.message || error }));
+      this.showAlert(indexFailureMessage(error));
     } finally {
       this.endIndexOperation(operationToken);
+    }
+    return null;
+  }
+
+  private clearCompletedBulkScope(scope: BulkScope, result: StartupCheckResult): void {
+    try {
+      const prefs = getZotero()?.Prefs;
+      const raw = prefs?.get(BULK_INDEX_PENDING_PREF, true);
+      if (!raw) return;
+      const pending = JSON.parse(raw);
+      if (isBulkIndexScope(pending) && shouldClearMatchingBulkIndexScope(pending, scope, result)) {
+        prefs.clear(BULK_INDEX_PENDING_PREF, true);
+      }
+    } catch (error) {
+      this.logger.debug('Could not clear completed resume scope', error);
+    }
+  }
+
+  private async reportIndexActivity(
+    result: StartupCheckResult, kind: IndexActivityKind, scope: string, startedAt: string, show: boolean,
+  ): Promise<void> {
+    const items = result.activity ?? [];
+    const taskID = createIndexActivityID();
+    let saved = false;
+    try {
+      await saveIndexActivity({
+        id: taskID, kind, scope, startedAt, endedAt: new Date().toISOString(), paused: result.paused,
+        interrupted: result.interrupted === true, checked: result.checked, removed: result.removed, items,
+      });
+      saved = true;
+    } catch (error) {
+      this.logger.error('Could not save the index activity', error);
+    }
+    if (!show || result.skipped || result.paused) return;
+    const updated = result.rebuilt + result.notesUpdated + result.baselined;
+    const progress = new StableProgressWindow({
+      title: getString('indexing-complete'),
+      desktopNotification: true,
+    });
+    progress.complete(getString(result.interrupted ? 'indexing-activityInterrupted' : 'indexing-resultChecked', {
+      count: result.checked,
+    }));
+    if (result.interrupted) progress.addLine(getString('indexing-resultChecked', { count: result.checked }));
+    progress.addLine(getString('indexing-resultNew', { count: result.indexedNew }));
+    progress.addLine(getString('indexing-resultUpdated', { count: updated }));
+    progress.addLine(getString('indexing-resultRemoved', { count: result.removed }));
+    const failures = items.filter(item => item.reason);
+    progress.addLine(getString('indexing-resultFailed', {
+      count: result.interrupted ? failures.length : result.failed,
+    }));
+    if (result.excludedBooks) progress.addLine(getString('indexing-resultExcludedBooks', { count: result.excludedBooks }));
+    const truncated = items.filter(item => !item.reason && item.truncated);
+    if (truncated.length) {
+      progress.addTruncationWarning(truncated.length, truncated.some(item => item.adjustableLimit));
+    }
+    if (failures.length) {
+      const counts = new Map<string, number>();
+      for (const { reason } of failures) counts.set(reason!, (counts.get(reason!) ?? 0) + 1);
+      const reasons = [...counts].map(([reason, count]) => getString('indexing-failureCount', {
+        reason: getString('indexing-failure-' + reason), count,
+      }));
+      progress.addWarning(getString('indexing-incompleteTitle', { count: failures.length }),
+        reasons.join(getString('indexing-reasonSeparator')));
+      if (saved) progress.addAction(getString('indexing-activityOpenTask'), () => openIndexActivity(taskID));
     }
   }
 
@@ -1482,7 +1582,7 @@ class ZotSeekPlugin {
 
     // On a routine cloud rebuild each item replaces its previous index only after success.
     if (!clearsModelIndex) {
-      await this.indexItems(target.items, target.bulkScope, true);
+      await this.indexItems(target.items, target.bulkScope, true, undefined, { activityKind: 'rebuild', activityScope: target.scopeLabel });
       return;
     }
 
@@ -1514,7 +1614,9 @@ class ZotSeekPlugin {
         progressWindow.close();
 
         // Record the confirmed scope for pause/failure recovery.
-        await this.indexItems(target.items, target.bulkScope, false, operationToken);
+        await this.indexItems(target.items, target.bulkScope, false, operationToken, {
+          activityKind: 'rebuild', activityScope: target.scopeLabel,
+        });
       }
     } catch (error: any) {
       this.logger.error(`Failed to rebuild index: ${error}`);
@@ -1558,15 +1660,19 @@ class ZotSeekPlugin {
    * Compact the database to reclaim space after migrations or deletions.
    */
   public async compactDatabase(): Promise<string> {
-    await this.ensureStoreReady();
-    if (!this.vectorStore) throw new Error('Store not ready');
-    if (this.indexing) throw new Error('Cannot compact while indexing is in progress');
-
-    const result = await (this.vectorStore as any).compactDatabase();
-    const beforeMB = (result.beforeBytes / (1024 * 1024)).toFixed(1);
-    const afterMB = (result.afterBytes / (1024 * 1024)).toFixed(1);
-    const savedMB = ((result.beforeBytes - result.afterBytes) / (1024 * 1024)).toFixed(1);
-    return `Compacted: ${beforeMB} MB -> ${afterMB} MB (saved ${savedMB} MB)`;
+    const token = this.tryBeginIndexOperation(false);
+    if (!token) throw Object.assign(new Error('An index operation is active.'), { code: 'INDEX_BUSY' });
+    try {
+      await this.ensureStoreReady();
+      if (!this.vectorStore) throw new Error(getString('pref-compactionError'));
+      const { beforeBytes, afterBytes } = await (this.vectorStore as any).compactDatabase();
+      const mb = (bytes: number) => (bytes / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 });
+      return getString('pref-compactionResult', {
+        before: mb(beforeBytes), after: mb(afterBytes), saved: mb(Math.max(0, beforeBytes - afterBytes)),
+      });
+    } finally {
+      this.endIndexOperation(token);
+    }
   }
 
   /**
@@ -1749,7 +1855,23 @@ class ZotSeekPlugin {
     const scope: BulkScope | undefined = identities.length > 0
       ? { type: 'items', items: identities }
       : undefined;
-    await this.indexItems(selectedItems, scope);
+    await this.indexRequestedItems(selectedItems, scope, getString('resume-scopeItems'), true);
+  }
+
+  private async indexRequestedItems(items: any[], scope: BulkScope | undefined, scopeLabel: string, selected = false): Promise<void> {
+    if (await this.ensureChunkStrategyWritable(false)) {
+      await this.indexItems(items, scope, false, undefined, { activityScope: scopeLabel });
+      return;
+    }
+    const status = await this.getActiveChunkStrategyStatus();
+    if (!status) return;
+    const mode = getIndexingMode(getZotero());
+    const result = await this.offerChunkStrategyUpdate(status, { items, scopeLabel, bulkScope: scope, selected, ordinaryIfEmpty: true });
+    if (result) {
+      await this.indexItems(result.safeItems, scope, false, undefined, {
+        strategyScopeChecked: true, expectedModelId: status.modelId, expectedMode: mode, activityScope: scopeLabel,
+      });
+    }
   }
 
   private openBriefSetupWizard(): void {
@@ -1781,7 +1903,7 @@ class ZotSeekPlugin {
       // current item is running.  Collection and prompt jobs remain mutually
       // exclusive with every new entry point.
       if (status.busy && !(allowManualQueue && status.busyMode === 'manual')) {
-        this.showAlert(getString('brief-busy'));
+        this.showAlert(getString('brief-busy'), getString('brief-cannot-start-title'));
         return false;
       }
       if (status.setup.status !== 'ready') {
@@ -1900,30 +2022,37 @@ class ZotSeekPlugin {
   private showBriefSummary(results: readonly BriefJobResult[]): void {
     const counts = { success: 0, failed: 0, skipped: 0, cancelled: 0 };
     for (const result of results) counts[result.status]++;
-    const lines = [getString('brief-summary-message', counts)];
+    const lines = [counts.cancelled
+      ? getString('brief-summary-with-cancelled', counts)
+      : getString('brief-summary-message', counts)];
     const usage = summarizeBriefJobUsage(results);
-    if (usage) {
+    if (usage?.reportedRequests === 0) {
+      lines.push('', getString('brief-usage-none'));
+    } else if (usage) {
       const format = (value: number) => value.toLocaleString();
-      lines.push('', getString('brief-usage-heading'));
+      lines.push('');
+      if (usage.totalTokens !== undefined) {
+        lines.push(getString('brief-usage-total', { tokens: format(usage.totalTokens) }));
+      }
+      const details: string[] = [];
       if (usage.promptTokens !== undefined) {
-        lines.push(getString('brief-usage-input', { tokens: format(usage.promptTokens) }));
+        details.push(getString('brief-usage-input', { tokens: format(usage.promptTokens) }));
       }
       if (usage.completionTokens !== undefined) {
-        lines.push(getString('brief-usage-output', { tokens: format(usage.completionTokens) }));
+        details.push(getString('brief-usage-output', { tokens: format(usage.completionTokens) }));
       }
       if (usage.reasoningTokens !== undefined) {
-        lines.push(getString('brief-usage-reasoning', { tokens: format(usage.reasoningTokens) }));
+        details.push(getString('brief-usage-reasoning', { tokens: format(usage.reasoningTokens) }));
       }
-      lines.push(usage.totalTokens !== undefined
-        ? getString('brief-usage-total', { tokens: format(usage.totalTokens) })
-        : getString('brief-usage-total-unavailable'));
-      lines.push(getString('brief-usage-requests', {
-        reported: usage.reportedRequests,
-        total: usage.requestCount,
-      }));
+      if (details.length) {
+        lines.push(getString('brief-usage-detail-line', {
+          details: details.join(getString('indexing-reasonSeparator')),
+        }));
+      }
       if (!usage.complete) {
         lines.push(getString('brief-usage-incomplete', {
-          count: usage.unreportedRequests,
+          reported: usage.reportedRequests,
+          total: usage.requestCount,
         }));
       }
     }
@@ -1932,6 +2061,7 @@ class ZotSeekPlugin {
 
   private confirmBriefGeneration(
     preparations: readonly Extract<BriefGenerationPreparation, { status: 'ready' }>[],
+    forCollection = false,
   ): boolean {
     if (preparations.length === 0) return false;
     const first = preparations[0];
@@ -1953,11 +2083,19 @@ class ZotSeekPlugin {
       (sum, preparation) => sum + preparation.estimate.minimumRequests,
       0,
     );
+    const ordinaryNotes = forCollection
+      ? preparations.filter(({ request }) => {
+        const notes = getBriefChildNoteState(request.source.parent.value);
+        return notes.any && !notes.generated;
+      }).length
+      : 0;
+    const introduction = ordinaryNotes
+      ? getString('brief-generation-confirm-with-notes', { count: preparations.length, notes: ordinaryNotes })
+      : getString('brief-generation-confirm-count', { count: preparations.length });
     return Services.prompt.confirm(
       getZotero()?.getMainWindow() || null,
       getString('brief-generation-confirm-title'),
-      getString('brief-generation-confirm-message', {
-        count: preparations.length,
+      introduction + '\n\n' + getString('brief-generation-confirm-details', {
         provider: first.providerLabel,
         model: first.model,
         inputTokens: inputTokens.toLocaleString(),
@@ -1985,15 +2123,16 @@ class ZotSeekPlugin {
     }
     let hasNotes = false;
     try {
-      hasNotes = hasBriefChildNotes(resolved.parent);
+      hasNotes = getBriefChildNoteState(resolved.parent).any;
     } catch (error: any) {
       this.showAlert(getString('brief-start-failed', { error: error?.message || error }));
       return;
     }
-    if (hasNotes && !Services.prompt.confirm(
-      getZotero()?.getMainWindow() || null,
+    if (hasNotes && !openIndexConfirmationPrompt(
+      Services.prompt, getZotero()?.getMainWindow() || null,
       getString('brief-existing-note-title'),
       getString('brief-existing-note-message'),
+      getString('brief-existing-note-continue'), getString('indexing-confirmCancel'),
     )) return;
     if (!await this.ensureBriefGenerationReady(true)) return;
 
@@ -2027,6 +2166,10 @@ class ZotSeekPlugin {
   }
 
   private async onGenerateCollectionBriefs(): Promise<void> {
+    if (briefService.isBusy()) {
+      this.showAlert(getString('brief-busy'), getString('brief-cannot-start-title'));
+      return;
+    }
     const Z = getZotero();
     const pane = Z?.getActiveZoteroPane?.();
     const collections: any[] = typeof pane?.getSelectedCollections === 'function'
@@ -2056,17 +2199,18 @@ class ZotSeekPlugin {
         const key = `${identity.libraryKey}|${identity.itemKey}`;
         if (stableSeen.has(key)) continue;
         stableSeen.add(key);
-        const existing = hasBriefChildNotes(resolved.parent);
+        const existing = getBriefChildNoteState(resolved.parent).generated;
         requests.push({
           key,
           target: { parent: resolved.parent },
+          skipExistingBrief: true,
           ...(existing ? { skipReason: 'existing_note' } : {}),
         });
         if (!existing) billableCount++;
         titles.set(key, resolved.parent.getField?.('title') || identity.itemKey);
       }
       if (requests.length === 0) {
-        this.showAlert(getString('brief-no-eligible'));
+        this.showAlert(getString('brief-no-eligible'), getString('brief-cannot-start-title'));
         return;
       }
       if (billableCount === 0) {
@@ -2101,7 +2245,7 @@ class ZotSeekPlugin {
         this.showBriefSummary([...existingResults, ...immediateResults]);
         return;
       }
-      if (!this.confirmBriefGeneration(preparations)) return;
+      if (!this.confirmBriefGeneration(preparations, true)) return;
       this.startBriefProgress(titles);
       const results = await briefService.runCollection(scheduledRequests);
       this.showBriefSummary([...results, ...immediateResults]);
@@ -2142,10 +2286,20 @@ class ZotSeekPlugin {
       return;
     }
 
-    const items = await collectCollectionItems(
-      this.zoteroAPI,
-      collections.map((c: any) => ({ libraryId: c.libraryID, collectionId: c.id })),
-    );
+    let items: any[];
+    try {
+      items = await collectCollectionItems(
+        this.zoteroAPI,
+        collections.map((c: any) => ({ libraryId: c.libraryID, collectionId: c.id })),
+        true,
+      );
+    } catch (error) {
+      this.logger.warn('Selected collections could not be read', error);
+      this.showAlert(collections.length === 1
+        ? getString('indexing-collectionReadFailed', { name: collections[0].name })
+        : getString('indexing-collectionsReadFailed', { count: collections.length }));
+      return;
+    }
 
     if (items.length === 0) {
       this.showAlert(collections.length === 1
@@ -2166,7 +2320,10 @@ class ZotSeekPlugin {
 
     const label = collections.map((c: any) => `"${c.name}"`).join(', ');
     this.logger.info(`Indexing ${collections.length} collection(s) ${label} (${items.length} items)`);
-    await this.indexItems(items, scope);
+    const scopeLabel = collections.length === 1
+      ? getString('indexing-scopeCollection', { name: collections[0].name })
+      : getString('resume-scopeCollections', { count: collections.length });
+    await this.indexRequestedItems(items, scope, scopeLabel);
   }
 
   /**
@@ -2212,14 +2369,15 @@ class ZotSeekPlugin {
    * Index all libraries (user + groups)
    */
 
-  private async onIndexLibrary(skipConfirmation = false): Promise<void> {
+  private async onIndexLibrary(): Promise<void> {
     if (this.isIndexOperationBusy()) {
-      this.showAlert(getString('indexing-alreadyInProgress'));
+      const status = await this.getActiveChunkStrategyStatus().catch(() => null);
+      if (status?.state === 'rebuild-required') {
+        showQuickNotification(getString('indexing-strategyUpdateBlocked'), 'fail', 5000, { desktop: true });
+      } else this.showAlert(getString('indexing-alreadyInProgress'));
       return;
     }
     if (!this.ensureOperationalModel(true)) return;
-    if (!await this.ensureChunkStrategyWritable(true, true)) return;
-
     const Z = getZotero();
     if (!Z) return;
 
@@ -2228,20 +2386,26 @@ class ZotSeekPlugin {
     const { items, bulkScope, scopeLabel } = target;
     this.logger.info(`Found ${items.length} items to index`);
 
-    if (!skipConfirmation) {
+    const modelId = getActiveModelId();
+    const provider = getActiveModel().cloudProvider;
+    if (provider) {
       const confirmed = openIndexConfirmationPrompt(
         Services?.prompt,
         Z.getMainWindow(),
-        getString('indexing-updateTitle'),
-        getString('indexing-updateConfirmMsg', { scope: scopeLabel }),
-        getString('indexing-updateConfirmButton'),
+        getString('indexing-cloudCostTitle'),
+        getString('indexing-cloudCostMessage', { provider: getCloudProviderLabel(provider) }),
+        getString('indexing-cloudCostContinue'),
         getString('indexing-confirmCancel'),
       );
 
-      if (!confirmed) return;
+      if (!confirmed || getActiveModelId() !== modelId) return;
     }
 
-    await this.indexItems(items, bulkScope);
+    if (!await this.ensureChunkStrategyWritable(false)) {
+      const status = await this.getActiveChunkStrategyStatus();
+      if (!status || !await this.offerChunkStrategyUpdate(status, { items, scopeLabel, bulkScope, confirmed: true })) return;
+    }
+    await this.indexItems(items, bulkScope, false, undefined, { activityScope: scopeLabel });
   }
 
   /**
@@ -2266,23 +2430,32 @@ class ZotSeekPlugin {
       await this.ensureStoreReady();
       if (!this.vectorStore) return;
 
-      let removed = 0;
+      const selected = new Map<string, NonNullable<ReturnType<typeof identityFromItem>>>();
       for (const item of selectedItems) {
-        if (item.isRegularItem()) {
-          const identity = identityFromItem(item);
-          if (!identity) {
-            this.logger.warn(`Cannot resolve stable identity for item ${item.id}; skipping removal`);
-            continue;
-          }
-          await this.vectorStore.deleteItem(identity.libraryKey, identity.itemKey);
-          removed++;
-        }
+        if (!item.isRegularItem?.()) continue;
+        const identity = identityFromItem(item);
+        if (identity) selected.set(`${identity.libraryKey}|${identity.itemKey}`, identity);
       }
-
-      const msg = removed > 0
-        ? getString('indexing-removedItems', { count: removed })
-        : getString('indexing-notInIndex');
-      showQuickNotification(msg, removed > 0 ? 'success' : 'default');
+      if (!selected.size) return;
+      const indexed = [];
+      for (const identity of selected.values()) {
+        if (await this.vectorStore.hasIndexInAnyModel(identity.libraryKey, identity.itemKey)) indexed.push(identity);
+      }
+      if (!openIndexConfirmationPrompt(
+        Services?.prompt, Z.getMainWindow(), getString('indexing-removeConfirmTitle'),
+        getString('indexing-removeConfirmMessage', { selected: selected.size, indexed: indexed.length }),
+        getString('indexing-removeConfirmButton'), getString('indexing-confirmCancel'), true,
+      )) return;
+      let removed = 0;
+      for (const identity of indexed) {
+        if (await this.vectorStore.deleteItem(identity.libraryKey, identity.itemKey)) removed++;
+      }
+      itemTreeIndexColumn.invalidate();
+      const msg = [
+        getString('indexing-removeResult', { count: removed }),
+        getString('indexing-removeNotIndexed', { count: selected.size - removed }),
+      ].join('\n');
+      showQuickNotification(msg, removed > 0 ? 'success' : 'default', 5000, { desktop: true });
       this.logger.info(msg);
     } catch (error: any) {
       this.logger.error(`Failed to remove from index: ${error?.message || error}`);
@@ -2363,8 +2536,12 @@ class ZotSeekPlugin {
     const ownsOperation = reservedOperationToken === undefined;
     const operationToken = reservedOperationToken ?? this.tryBeginIndexOperation(!executionOptions.headless);
     if (!operationToken) return null;
+    const startedAt = new Date().toISOString();
     try {
-      if (!await this.ensureChunkStrategyWritable(!executionOptions.headless, !executionOptions.headless)) return null;
+      if (executionOptions.strategyScopeChecked) {
+        if (getActiveModelId() !== executionOptions.expectedModelId ||
+            getIndexingMode(getZotero()) !== executionOptions.expectedMode) return null;
+      } else if (!await this.ensureChunkStrategyWritable(false)) return null;
       await this.ensureStoreReady();
       if (!this.vectorStore) return null;
       autoIndexManager.setVectorStore(this.vectorStore);
@@ -2388,45 +2565,22 @@ class ZotSeekPlugin {
           : false;
       const result = await autoIndexManager.reconcileItems(items, {
         purgeMissingScope,
-        fullIndexCallback: candidates => this.indexItemsCandidates(candidates, recoverableScope, executionOptions),
+        fullIndexCallback: candidates => this.indexItemsCandidates(candidates, recoverableScope, {
+          ...executionOptions, reportInSummary: !executionOptions.headless,
+        }),
         noteIndexCallback: candidates => this.indexNoteChangesSilent(candidates, executionOptions),
         forceFull,
+        strategyScopeChecked: executionOptions.strategyScopeChecked,
+        captureActivity: !executionOptions.headless,
         operationToken,
       });
       // The existing explicit update action includes refreshing its keyword index.
       await this.vectorStore?.prepareLexicalIndex();
-      if (recoverableScope && shouldClearBulkIndexScope(result)) {
-        try {
-          const rawPending = getZotero()?.Prefs.get(BULK_INDEX_PENDING_PREF, true) as string | undefined;
-          if (rawPending) {
-            const pending = JSON.parse(rawPending);
-            if (isBulkIndexScope(pending) && shouldClearMatchingBulkIndexScope(
-              pending,
-              recoverableScope,
-              result,
-            )) {
-              getZotero()?.Prefs.clear(BULK_INDEX_PENDING_PREF, true);
-            }
-          }
-        } catch (error: any) {
-          this.logger.debug(`Could not clear completed resume scope: ${error?.message || error}`);
-        }
-      }
-      if (result.paused) return result;
-      if (result.skipped) return result;
-      const changed = result.indexedNew + result.rebuilt + result.notesUpdated;
-      if (!executionOptions.headless) {
-        showQuickNotification(
-          getString('pref-checkNowResult', {
-            checked: result.checked,
-            changed,
-            removed: result.removed,
-          }),
-          result.failed > 0 ? 'fail' : 'success',
-          5000,
-          { desktop: true },
-        );
-      }
+      if (recoverableScope) this.clearCompletedBulkScope(recoverableScope, result);
+      if (!executionOptions.headless && !result.skipped) await this.reportIndexActivity(
+        result, executionOptions.activityKind ?? 'update',
+        executionOptions.activityScope ?? getString('resume-scopeItems'), startedAt, true,
+      );
       return result;
     } catch (error: any) {
       this.logger.error(`Scoped reconciliation failed: ${error?.message || error}`);
@@ -2434,7 +2588,7 @@ class ZotSeekPlugin {
         ? 'configuration'
         : 'preflight');
       if (executionOptions.headless) throw error;
-      this.showAlert(getString('indexing-failed', { error: error?.message || error }));
+      this.showAlert(indexFailureMessage(error));
       return null;
     } finally {
       if (ownsOperation) this.endIndexOperation(operationToken);
@@ -2513,14 +2667,14 @@ class ZotSeekPlugin {
     // Explicit indexing actions must fail before opening a progress window and
     // must always explain why, even if startup already displayed this notice.
     try {
-      if (!executionOptions.updateChunkStrategy &&
+      if (!executionOptions.updateChunkStrategy && !executionOptions.strategyScopeChecked &&
           !await this.ensureChunkStrategyWritable(!executionOptions.headless, !executionOptions.headless)) {
         executionOptions.onFailure?.('preflight');
         return { successfulIds: [], paused: false };
       }
     } catch (error: any) {
       this.logger.error(`Indexing preflight failed: ${error}`);
-      if (!executionOptions.headless) this.showAlert(getString('indexing-failed', { error: error.message || error }));
+      if (!executionOptions.headless) this.showAlert(indexFailureMessage(error));
       return { successfulIds: [], paused: false };
     }
 
@@ -2536,18 +2690,18 @@ class ZotSeekPlugin {
     // of extraction/embedding work. Trade-off: more transaction overhead.
     const CHECKPOINT_BATCH_SIZE = 10;
     const successfulItemIds: number[] = [];
+    const attempts = new Map<number, IndexItemAttempt>();
+    let activeItemIds: number[] = [];
 
     // Create stable progress window using toolkit
     const progressWindow: any = executionOptions.headless ? createNoopIndexProgressWindow() : new StableProgressWindow({
       title: getString('indexing-title'),
       desktopNotification: true,
+      stopOnWindowClose: true,
       stopLabel: getString('indexing-pauseAction'),
       stoppingLabel: getString('indexing-pausingAction'),
       stopTooltip: getString('indexing-pauseTooltip'),
       stopCallback: () => {
-        embeddingPipeline.cancelPendingRequests();
-        // The strategy prompt can discover remaining work from per-item fingerprints.
-        if (executionOptions.updateChunkStrategy) return true;
         // Persist even small explicit scopes when the user deliberately pauses.
         // The normal crash-recovery threshold remains unchanged.
         if (scope) {
@@ -2562,6 +2716,7 @@ class ZotSeekPlugin {
           this.logger.error('Safe indexing stop rejected because no recoverable scope is available');
           return false;
         }
+        embeddingPipeline.cancelPendingRequests();
         return true;
       },
     });
@@ -2628,6 +2783,7 @@ class ZotSeekPlugin {
 
         const batchEnd = Math.min(batchStart + CHECKPOINT_BATCH_SIZE, itemsToIndex.length);
         const batchItems = itemsToIndex.slice(batchStart, batchEnd);
+        activeItemIds = batchItems.map(item => item.id);
         const batchNumber = Math.floor(batchStart / CHECKPOINT_BATCH_SIZE) + 1;
 
         // === STEP 1: Extract chunks for this batch ===
@@ -2655,6 +2811,12 @@ class ZotSeekPlugin {
 
         const batchSkipped = batchItems.length - extractedBatch.length;
         totalItemsSkipped += batchSkipped;
+        const extractedIds = new Set(extractedBatch.map(extracted => extracted.itemId));
+        for (const item of batchItems) {
+          if (!extractedIds.has(item.id)) attempts.set(item.id, {
+            reason: executionOptions.updateChunkStrategy ? 'preserved' : 'no-text',
+          });
+        }
 
         if (progressWindow.isStopRequested()) {
           throw new Error('Paused by user');
@@ -2742,7 +2904,6 @@ class ZotSeekPlugin {
           executionOptions.onFailure?.('embedding');
           const itemList = Array.from(failedItems).join(', ');
           this.logger.warn(`Batch ${batchNumber}: ${failedChunks} chunks failed embedding and were skipped in: ${itemList}`);
-          progressWindow.addLine(getString('indexing-chunksFailed', { count: failedChunks, items: itemList }));
         }
 
         // === STEP 3: Save this batch (CHECKPOINT) ===
@@ -2765,6 +2926,7 @@ class ZotSeekPlugin {
           if (!libraryKey) {
             this.logger.warn(`[bulk-index] Cannot resolve libraryKey for item ${extracted.itemId} (libraryId=${extracted.libraryId}); skipping item`);
             totalItemsSkipped++;
+            attempts.set(extracted.itemId, { reason: 'other' });
             continue;
           }
           const itemEmbeddings: PaperEmbedding[] = [];
@@ -2805,6 +2967,7 @@ class ZotSeekPlugin {
             // Never destroy a complete old index when even one replacement
             // embedding is missing. The freshness tracker remains dirty.
             totalItemsSkipped++;
+            attempts.set(extracted.itemId, { reason: 'embedding' });
             continue;
           }
 
@@ -2812,6 +2975,10 @@ class ZotSeekPlugin {
           batchEmbeddings.push(...itemEmbeddings);
           batchSuccessfulIds.push(extracted.itemId);
           successfulItemIds.push(extracted.itemId);
+          attempts.set(extracted.itemId, {
+            truncated: extracted.wasTruncated,
+            adjustableLimit: extracted.canRaiseChunkLimit,
+          });
 
           if (extracted.wasTruncated) {
             totalItemsTruncated++;
@@ -2832,6 +2999,7 @@ class ZotSeekPlugin {
 
         this.logger.info(`Checkpoint ${batchNumber}/${totalBatches}: Saved ${batchEmbeddings.length} chunks from ${batchSuccessfulIds.length} items`);
         progressWindow.addCheckpointLine(getString('indexing-checkpoint', { current: batchNumber, total: totalBatches, items: batchSuccessfulIds.length, chunks: batchEmbeddings.length }));
+        activeItemIds = [];
       }
 
       if (progressWindow.isStopRequested()) {
@@ -2864,7 +3032,11 @@ class ZotSeekPlugin {
       // Format duration for display
       const durationFormatted = this.formatDuration(indexDurationMs);
 
-      // Show completion
+      if (executionOptions.reportInSummary) {
+        progressWindow.close();
+        return { successfulIds: successfulItemIds, paused: false, attempts };
+      }
+      // Show completion for callers that own no summary.
       progressWindow.setHeadline(getString('indexing-complete'));
       progressWindow.addLine(getString('indexing-completeMode', { mode: indexingMode }), 'chrome://zotero/skin/tick.png');
       progressWindow.addLine(getString('indexing-completeNew', { count: totalItemsIndexed }), 'chrome://zotero/skin/tick.png');
@@ -2877,7 +3049,7 @@ class ZotSeekPlugin {
       }
 
       if (totalItemsTruncated > 0) {
-        progressWindow.addTruncationWarning(totalItemsTruncated);
+        progressWindow.addTruncationWarning(totalItemsTruncated, [...attempts.values()].some(attempt => attempt.adjustableLimit));
         // Repeat to debug log so the warning survives the auto-close
         this.logger.warn(
           `Indexing summary: ${totalItemsTruncated} of ${totalItemsIndexed} items hit the Max Chunks per Paper limit. ` +
@@ -2887,7 +3059,7 @@ class ZotSeekPlugin {
 
       progressWindow.complete(getString('indexing-completeSuccess'), true);
 
-      return { successfulIds: successfulItemIds, paused: false };
+      return { successfulIds: successfulItemIds, paused: false, attempts };
 
     } catch (error: any) {
       if (executionOptions.headless) {
@@ -2903,7 +3075,7 @@ class ZotSeekPlugin {
         showQuickNotification(getString('indexing-paused'), 'default', 5000);
         // The exact scope was persisted by stopCallback. Never clear it here;
         // the startup resume prompt owns the next user decision.
-        return { successfulIds: successfulItemIds, paused: true };
+        return { successfulIds: successfulItemIds, paused: true, attempts };
       } else if (progressWindow.isCancelled()) {
         this.logger.info('Indexing cancelled by user');
         showQuickNotification(getString('indexing-cancelled'), 'default', 3000);
@@ -2914,13 +3086,16 @@ class ZotSeekPlugin {
         }
       } else {
         this.logger.error(`Indexing failed: ${error}`);
-        progressWindow.error(getString('indexing-failed', { error: error.message || error }), false);
+        progressWindow.error(indexFailureMessage(error), false);
         // Keep window open for 10 seconds so user can see the error
         setTimeout(() => progressWindow.close(), 10000);
-        this.showAlert(getString('indexing-failed', { error: error.message || error }));
+        this.showAlert(indexFailureMessage(error));
         // Leave PENDING_PREF set — user may want to retry on next startup.
       }
-      return { successfulIds: successfulItemIds, paused: false };
+      for (const id of activeItemIds) {
+        if (!attempts.has(id)) attempts.set(id, { reason: failureStage === 'extraction' ? 'no-text' : failureStage });
+      }
+      return { successfulIds: successfulItemIds, paused: false, attempts, interrupted: true };
     } finally {
       this.indexing = false;
     }
@@ -2930,18 +3105,18 @@ class ZotSeekPlugin {
    * Index items silently (for auto-indexing)
    * Shows a progress indicator while running
    */
-  private async indexItemsSilent(items: any[], force = false): Promise<number[]> {
+  private async indexItemsSilent(items: any[], force = false, reportInSummary = false): Promise<IndexCallbackResult> {
     if (this.indexing) {
       this.logger.debug('Indexing already in progress, skipping auto-index');
-      return [];
+      return { successfulIds: [], paused: false };
     }
 
     if (items.length === 0) {
-      return [];
+      return { successfulIds: [], paused: false };
     }
 
-    if (!this.ensureOperationalModel(false)) return [];
-    if (!await this.ensureChunkStrategyWritable(false)) return [];
+    if (!this.ensureOperationalModel(false)) return { successfulIds: [], paused: false };
+    if (!await this.ensureChunkStrategyWritable(false)) return { successfulIds: [], paused: false };
 
     this.indexing = true;
     const Z = getZotero();
@@ -2965,6 +3140,8 @@ class ZotSeekPlugin {
     );
     progressWin.show();
     const successfulItemIds: number[] = [];
+    const attempts = new Map<number, IndexItemAttempt>();
+    let failureStage: 'no-text' | 'embedding' | 'storage' = 'no-text';
 
     try {
       // Ensure vector store is ready
@@ -2981,19 +3158,23 @@ class ZotSeekPlugin {
         try { itemRow.setIcon('chrome://zotero/skin/tick.png'); } catch { /* ignore */ }
         itemRow.setText(getString('indexing-allExcluded'));
         progressWin.startCloseTimer(3000);
-        return [];
+        return { successfulIds: [], paused: false };
       }
 
       // Extract chunks from items
       itemRow.setText(getString('indexing-extracting'));
       const extractedCandidates = await textExtractor.extractChunksFromItems(filteredItems, indexingMode);
+      const extractedIds = new Set(extractedCandidates.map(extracted => extracted.itemId));
+      for (const item of filteredItems) {
+        if (!extractedIds.has(item.id)) attempts.set(item.id, { reason: 'no-text' });
+      }
 
       if (extractedCandidates.length === 0) {
         this.logger.info('No content extracted from items');
         try { itemRow.setIcon('chrome://zotero/skin/cross.png'); } catch { /* ignore */ }
         itemRow.setText(getString('indexing-noContent'));
         progressWin.startCloseTimer(3000);
-        return [];
+        return { successfulIds: [], paused: false, attempts };
       }
 
       // Compare normalized content before loading the model. In Notes mode this
@@ -3022,6 +3203,7 @@ class ZotSeekPlugin {
             if (PDF_SOURCES.some(source => previous.sources.includes(source)) &&
                 (!previous.pdfAttachmentKey || attachmentKeys.includes(previous.pdfAttachmentKey))) {
               preservedPdfCount++;
+              attempts.set(extracted.itemId, { reason: 'preserved' });
               this.logger.warn(`Auto-index preserved PDF text for ${libraryKey}/${extracted.itemKey}: ${extracted.pdfDiagnostic?.reason ?? 'no PDF chunks'}`);
               continue;
             }
@@ -3050,7 +3232,7 @@ class ZotSeekPlugin {
           itemRow.setText(getString('indexing-nothingToIndex'));
         }
         progressWin.startCloseTimer(2000);
-        return unchangedItemIds;
+        return { successfulIds: unchangedItemIds, paused: false, attempts };
       }
 
       // Count total chunks
@@ -3083,6 +3265,7 @@ class ZotSeekPlugin {
       let failedChunks = 0;
       let failedItems = new Set<string>();
       if (textsForEmbedding.length > 0) {
+        failureStage = 'embedding';
         itemRow.setText(getString('indexing-progressLoadingModel'));
         embeddingPipeline.reset();
         await embeddingPipeline.init();
@@ -3107,6 +3290,7 @@ class ZotSeekPlugin {
 
       // Store embeddings with chunk metadata
       itemRow.setText(getString('indexing-saving'));
+      failureStage = 'storage';
       const paperEmbeddings: PaperEmbedding[] = [];
       let autoTruncatedCount = 0;
 
@@ -3151,11 +3335,13 @@ class ZotSeekPlugin {
           });
         }
         if (itemEmbeddings.length !== extracted.chunks.length || itemEmbeddings.length === 0) {
+          attempts.set(extracted.itemId, { reason: 'embedding' });
           continue;
         }
         await this.vectorStore!.replaceItemModelChunks(itemEmbeddings);
         paperEmbeddings.push(...itemEmbeddings);
         successfulItemIds.push(extracted.itemId);
+        attempts.set(extracted.itemId, { truncated: extracted.wasTruncated, adjustableLimit: extracted.canRaiseChunkLimit });
 
         if (extracted.wasTruncated) {
           autoTruncatedCount++;
@@ -3163,8 +3349,7 @@ class ZotSeekPlugin {
             ? `${extracted.pagesIndexed}/${extracted.pagesTotal} pages`
             : `${extracted.chunks.length} chunks`;
           this.logger.warn(
-            `⚠ Auto-index truncated: "${extracted.title}" (${coverage}). ` +
-            `Increase Max Chunks per Paper to capture full content.`,
+            `Auto-index truncated: "${extracted.title}" (${coverage}).`,
           );
         }
       }
@@ -3183,6 +3368,10 @@ class ZotSeekPlugin {
       }
       this.logger.info(`Auto-indexed ${successfulItemIds.length} items (${paperEmbeddings.length} chunks, ${failedChunks} failed)`);
 
+      if (reportInSummary) {
+        progressWin.close();
+        return { successfulIds: successfulItemIds, paused: false, attempts };
+      }
       // Show success - use try-catch for setIcon as it may not exist in all Zotero versions
       try { itemRow.setIcon('chrome://zotero/skin/tick.png'); } catch { /* ignore */ }
       itemRow.setText(failedChunks > 0
@@ -3192,23 +3381,26 @@ class ZotSeekPlugin {
       if (autoTruncatedCount > 0) {
         // Append a partial-content warning so the user sees it before the window auto-closes
         try {
-          addIndexTruncationWarning(progressWin, desktopHost, autoTruncatedCount);
+          addIndexTruncationWarning(progressWin, desktopHost, autoTruncatedCount, undefined,
+            [...attempts.values()].some(attempt => attempt.adjustableLimit));
         } catch { /* ignore — progress row API can vary across Zotero versions */ }
         progressWin.startCloseTimer(8000);
       } else {
         progressWin.startCloseTimer(3000);
       }
 
-      return successfulItemIds;
+      return { successfulIds: successfulItemIds, paused: false, attempts };
 
     } catch (error: any) {
       this.logger.error(`Auto-indexing failed: ${error?.message || error}`);
       // Show error in progress window - use try-catch for setIcon
-      const errMsg = error?.message || 'Unknown error';
       try { itemRow.setIcon('chrome://zotero/skin/cross.png'); } catch { /* ignore */ }
-      itemRow.setText(`✗ Error: ${errMsg}`);
+      itemRow.setText(getString('indexing-activityInterrupted'));
       progressWin.startCloseTimer(4000);
-      return successfulItemIds;
+      for (const item of items) {
+        if (!attempts.has(item.id)) attempts.set(item.id, { reason: failureStage });
+      }
+      return { successfulIds: successfulItemIds, paused: false, attempts, interrupted: true };
     } finally {
       this.indexing = false;
     }
@@ -3221,10 +3413,12 @@ class ZotSeekPlugin {
   private async indexNoteChangesSilent(
     items: any[],
     executionOptions: IndexingExecutionOptions = {},
-  ): Promise<number[]> {
-    if (this.indexing || items.length === 0) return [];
-    if (!this.ensureOperationalModel(false)) return [];
-    if (!await this.ensureChunkStrategyWritable(false)) return [];
+  ): Promise<IndexCallbackResult> {
+    if (this.indexing || items.length === 0) return { successfulIds: [], paused: false };
+    if (!this.ensureOperationalModel(false)) return { successfulIds: [], paused: false };
+    if (!executionOptions.strategyScopeChecked && !await this.ensureChunkStrategyWritable(false)) {
+      return { successfulIds: [], paused: false };
+    }
     this.indexing = true;
     const Z = getZotero();
     const indexingModelId = getActiveModelId();
@@ -3241,6 +3435,7 @@ class ZotSeekPlugin {
         );
     progressWin?.show();
     const successful: number[] = [];
+    const attempts = new Map<number, IndexItemAttempt>();
     let failureStage: 'extraction' | 'embedding' | 'storage' = 'extraction';
 
     try {
@@ -3254,6 +3449,10 @@ class ZotSeekPlugin {
       const itemTypes = new Map(filteredItems.map(item => [item.id, item.itemType]));
       const standardLimit = getChunkOptionsFromPrefs(Z).maxChunks;
       const extractedItems = await textExtractor.extractChunksFromItems(filteredItems, 'notes');
+      const extractedIDs = new Set(extractedItems.map(item => item.itemId));
+      for (const item of filteredItems) {
+        if (!extractedIDs.has(item.id)) attempts.set(item.id, { reason: 'no-text' });
+      }
       const statusIdentities = extractedItems
         .map(extracted => {
           const libraryKey = libraryKeyFromLocalID(extracted.libraryId);
@@ -3283,6 +3482,7 @@ class ZotSeekPlugin {
           .sort((a, b) => a.chunkIndex - b.chunkIndex);
         if (preserved.length === 0) {
           this.logger.warn(`Cannot preserve non-note chunks for ${extracted.itemKey}; deferring to next startup`);
+          attempts.set(extracted.itemId, { reason: 'preserved' });
           continue;
         }
 
@@ -3364,7 +3564,10 @@ class ZotSeekPlugin {
             contentHash: '',
           });
         }
-        if (!complete) continue;
+        if (!complete) {
+          attempts.set(extracted.itemId, { reason: 'embedding' });
+          continue;
+        }
 
         const now = new Date().toISOString();
         const combined = [...preservedSummary, ...newNotes, ...preservedPDF];
@@ -3397,25 +3600,32 @@ class ZotSeekPlugin {
         failureStage = 'storage';
         await this.vectorStore!.replaceItemModelChunks(normalized);
         successful.push(extracted.itemId);
+        attempts.set(extracted.itemId, {
+          truncated: normalized[0]?.wasTruncated,
+          adjustableLimit: extracted.canRaiseChunkLimit && noteChunks.length < FULL_MODE_NOTE_CHUNK_LIMIT,
+        });
       }
 
       itemTreeIndexColumn.invalidate(successful);
       try { itemRow.setIcon('chrome://zotero/skin/tick.png'); } catch { /* ignore */ }
       itemRow.setText(getString('indexing-noteUpdateComplete', { count: successful.length }));
       progressWin?.startCloseTimer(3000);
-      return successful;
+      return { successfulIds: successful, paused: false, attempts };
     } catch (error: any) {
       this.logger.error(`Startup note update failed: ${error?.message || error}`);
       if (executionOptions.headless) {
         executionOptions.onFailure?.(/configuration changed|model changed|mode changed/i.test(String(error?.message || error))
           ? 'configuration'
           : failureStage);
-        return successful;
+        return { successfulIds: successful, paused: false, attempts };
       }
       try { itemRow.setIcon('chrome://zotero/skin/cross.png'); } catch { /* ignore */ }
-      itemRow.setText(`✗ Error: ${error?.message || 'Unknown error'}`);
+      itemRow.setText(getString('indexing-activityInterrupted'));
       progressWin?.startCloseTimer(4000);
-      return successful;
+      for (const item of items) {
+        if (!attempts.has(item.id)) attempts.set(item.id, { reason: failureStage === 'extraction' ? 'no-text' : failureStage });
+      }
+      return { successfulIds: successful, paused: false, attempts, interrupted: true };
     } finally {
       this.indexing = false;
     }
@@ -3453,7 +3663,7 @@ class ZotSeekPlugin {
 
     const selectedItems = this.zoteroAPI.getSelectedItems();
     if (selectedItems.length === 0) {
-      this.showAlert('Please select an item first.');
+      this.showAlert(getString('indexing-selectItems'));
       return;
     }
 
@@ -3478,14 +3688,18 @@ class ZotSeekPlugin {
 
       if (!isIndexed) {
         // Use Services.prompt for Zotero 8 compatibility
-        const indexNow = Services.prompt.confirm(
-          Z.getMainWindow(),
-          'ZotSeek - Item Not Indexed',
-          `"${title}" is not indexed yet.\n\nWould you like to index it now?`
+        const provider = getActiveModel().cloudProvider;
+        const modelId = getActiveModelId();
+        let message = getString('indexing-similarUnindexedMessage', { title });
+        if (provider) message += '\n\n' + getString('indexing-similarCloud', { provider: getCloudProviderLabel(provider) });
+        const indexNow = openIndexConfirmationPrompt(
+          Services.prompt, Z.getMainWindow(), getString('indexing-similarUnindexedTitle'),
+          message, getString('indexing-similarIndexNow'), getString('indexing-confirmCancel'),
         );
 
-        if (indexNow) {
+        if (indexNow && identity && getActiveModelId() === modelId) {
           await this.indexItems([item]);
+          if (!await this.vectorStore!.isIndexedByIdentity(identity.libraryKey, identity.itemKey)) return;
         } else {
           return;
         }
@@ -3502,7 +3716,7 @@ class ZotSeekPlugin {
 
     } catch (error) {
       this.logger.error(`Find similar failed: ${error}`);
-      this.showAlert(`Search failed: ${error}`);
+      this.showAlert(getString('search-failedTryAgain'));
     }
   }
 
