@@ -1213,7 +1213,15 @@ export class VectorStoreSQLite {
               r.content_hash, r.was_truncated, r.pages_indexed, r.pages_total
             ]);
           }
-          const newPk = Number(await Zotero.DB.valueQueryAsync('SELECT last_insert_rowid()'));
+          const insertedLibraryKey = r.resolved ? libraryKey : 'orphan';
+          // Query by the unique (library_key, item_key) identity instead of
+          // last_insert_rowid(): Zotero shares one SQLite connection across
+          // background writes (e.g. translatorCache), which can overwrite
+          // last_insert_rowid() between INSERT and SELECT.
+          const newPk = Number(await Zotero.DB.valueQueryAsync(
+            `SELECT item_pk FROM ${DB_NAME}.items WHERE library_key = ? AND item_key = ?`,
+            [insertedLibraryKey, r.item_key],
+          ));
           oldIdToNewPk.set(r.item_id, newPk);
           canonicalOldIds.add(r.item_id);
           for (const dupOldId of r.duplicateOldIds) {
@@ -1928,7 +1936,14 @@ export class VectorStoreSQLite {
       meta.modelId, meta.indexedAt, meta.contentHash,
       meta.wasTruncated ? 1 : 0, meta.pagesIndexed ?? 0, meta.pagesTotal ?? 0
     ]);
-    const newPk = await Zotero.DB.valueQueryAsync(`SELECT last_insert_rowid()`);
+    // Query by the unique (library_key, item_key) identity instead of
+    // last_insert_rowid(): Zotero shares one SQLite connection across
+    // background writes (e.g. translatorCache), which can overwrite
+    // last_insert_rowid() between INSERT and SELECT.
+    const newPk = await Zotero.DB.valueQueryAsync(
+      `SELECT item_pk FROM ${DB_NAME}.items WHERE library_key = ? AND item_key = ?`,
+      [meta.libraryKey, meta.itemKey],
+    );
     return Number(newPk);
   }
 
