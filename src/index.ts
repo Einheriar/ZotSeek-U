@@ -1535,6 +1535,10 @@ class ZotSeekPlugin {
     const generateBriefItem = doc.createXULElement('menuitem');
     generateBriefItem.id = 'zotseek-generate-brief';
     generateBriefItem.setAttribute('label', getString('menu-generateBrief'));
+    generateBriefItem.classList.add('menuitem-iconic');
+    generateBriefItem.style.listStyleImage = 'url("chrome://zotseek/content/icons/icon-brief.svg")';
+    generateBriefItem.style.fill = 'var(--fill-secondary)';
+    generateBriefItem.style.setProperty('-moz-context-properties', 'fill');
     generateBriefItem.addEventListener('command', () => this.onGenerateSelectedBrief());
     const updateBriefVisibility = () => {
       generateBriefItem.hidden = !briefService.isEnabled();
