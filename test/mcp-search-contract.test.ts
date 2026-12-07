@@ -4,6 +4,7 @@ import { installZoteroStub } from './helpers/zotero-stub';
 import { HybridSearchEngine } from '../src/core/hybrid-search';
 import { handleMcpRequest, ZotSeekMCPEndpoint } from '../src/server/mcp-endpoint';
 import { handleLibraryMapRequest, handleSearchRequest } from '../src/server/rest-endpoints';
+import { API_DOCUMENTATION_PATH, ZotSeekApiDocumentationEndpoint } from '../src/server/api-documentation';
 
 async function rpc(method: string, params?: any): Promise<any> {
   const [status, , body] = await handleMcpRequest({ headers: {}, data: { jsonrpc: '2.0', id: 1, method, params } });
@@ -92,6 +93,33 @@ test('initialize exposes soft workflow instructions while tools retain concise s
   assert.ok(item.description.length < 900);
   const libraryMap = response.result.tools.find((t: any) => t.name === 'get_library_map');
   assert.match(libraryMap.description, /complete live collection tree/);
+});
+
+test('MCP discovers the bundled reference and only reads that resource URI', async () => {
+  const z = installZoteroStub();
+  const text = '# API reference\n\nPOST /zotseek/index-jobs\n';
+  const reads: string[] = [];
+  z.File = { getContentsFromURLAsync: async (uri: string) => { reads.push(uri); return text; } };
+  const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
+  const uri = 'zotseek://docs/commands';
+  assert.deepEqual(init.result.capabilities.resources, {});
+  assert.ok(init.result.instructions.includes(uri));
+  assert.ok(init.result.instructions.includes(`GET ${API_DOCUMENTATION_PATH}`));
+  assert.equal((await rpc('resources/list')).result.resources[0].uri, uri);
+  assert.deepEqual((await rpc('resources/templates/list')).result.resourceTemplates, []);
+  assert.deepEqual(reads, []);
+  assert.equal((await rpc('resources/read')).error.code, -32602);
+  assert.equal((await rpc('resources/read', { uri: 'zotseek://docs/missing' })).error.code, -32002);
+  assert.deepEqual(reads, []);
+  const resource = (await rpc('resources/read', { uri })).result.contents[0];
+  assert.deepEqual(resource, { uri, mimeType: 'text/markdown', text });
+  assert.deepEqual(reads, ['chrome://zotseek/content/docs/MCP.md']);
+  const [status, headers, body] = await ZotSeekApiDocumentationEndpoint.prototype.init({ headers: {} });
+  assert.equal(status, 200);
+  assert.equal(headers['Content-Type'], 'text/plain; charset=utf-8');
+  assert.equal(body, resource.text);
+  assert.equal((await ZotSeekApiDocumentationEndpoint.prototype.init({ headers: { origin: 'https://example.invalid' } }))[0], 403);
+  assert.equal(reads.length, 2);
 });
 
 test('MCP forwards both book overrides without changing the default or exposing them on REST', async () => {

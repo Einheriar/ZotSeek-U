@@ -253,6 +253,8 @@ REST batch jobs report excluded items as `skipped` and leave any existing index 
 
 ## 10. MCP/REST Extensions [Shipped]
 
+The build copies the [MCP and REST command reference](MCP.md) to `content/docs/MCP.md`, which is included in release archives with the rest of `build/`. With AI Agent Access enabled, the settings button opens `GET /zotseek/docs` on Zotero's active local port. MCP clients discover the same document through `resources/list` and retrieve it through `resources/read`. The handshake includes a pointer, and clients read the full reference when needed. The HTTP route serves fixed bundled text.
+
 With `exclude_books: true`, MCP `search` excludes whole books, standalone book sections, and their child Note hits before candidate limits. Passing `false` allows both types. Omission follows the ZotSeek setting for whole books and keeps book sections eligible. The parameter is exposed on the MCP entry point, using the existing index and BM25 corpus statistics.
 
 MCP tool descriptions add general evidence-assessment reminders: retain the user's research objects, relationships and material constraints when judging results; verify passages supporting key claims before near-duplicate queries; distinguish direct source claims, studies reported by a review, and the agent's own inference; and do not guess missing or conflicting bibliographic details. These reminders add no parameters and do not implement an automatic research workflow inside the tools.

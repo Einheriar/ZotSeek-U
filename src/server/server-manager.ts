@@ -23,6 +23,7 @@ import {
   REST_PATHS,
 } from './rest-endpoints';
 import { ZotSeekOpenEndpoint, OPEN_PATH } from './open-endpoint';
+import { API_DOCUMENTATION_PATH, ZotSeekApiDocumentationEndpoint } from './api-documentation';
 
 declare const Zotero: any;
 
@@ -35,6 +36,7 @@ let observerSymbol: symbol | null = null;
 
 const ALL_PATHS = [
   MCP_PATH,
+  API_DOCUMENTATION_PATH,
   REST_PATHS.search,
   REST_PATHS.similar,
   REST_PATHS.stats,
@@ -55,6 +57,7 @@ export function registerEndpoints(): void {
     return;
   }
   Zotero.Server.Endpoints[MCP_PATH] = ZotSeekMCPEndpoint;
+  Zotero.Server.Endpoints[API_DOCUMENTATION_PATH] = ZotSeekApiDocumentationEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.search] = ZotSeekSearchEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.similar] = ZotSeekSimilarEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.stats] = ZotSeekStatsEndpoint;

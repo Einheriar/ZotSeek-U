@@ -1,6 +1,6 @@
 # ZotSeek MCP Server & REST API
 
-ZotSeek exposes library/collection navigation, search, and stable-identity item, Note, and PDF reading to AI agents and scripts through a local MCP server and matching REST endpoints, served on Zotero's own HTTP server. It also supports one narrowly scoped write: indexing one specified Zotero parent item into ZotSeek's own index.
+ZotSeek exposes library and collection navigation, search, and stable-identity item, Note, and PDF reading through Zotero's local HTTP server. It also supports targeted index updates and OCR backup workflows. Some commands have both MCP and REST entry points. The REST table lists the operations available to HTTP scripts.
 
 This needs no extra software. The endpoints run inside the Zotero you already have open. They are **opt-in** (off by default) and bound to **localhost only**. AI Agent Access authorizes library reads, targeted ZotSeek indexing, and saving OCR backup attachments through REST. Search can prepare local caches. Semantic/Hybrid query embedding can send query text to the selected cloud provider. Indexing can send document text to the selected embedding provider, subject to the provider's existing consent and verification. Keyword search does not request query embeddings. The connected agent handles returned excerpts, metadata, and operation results according to its configuration.
 
@@ -47,9 +47,15 @@ url = "http://localhost:23119/zotseek/mcp"
 
 Any other MCP client that supports the HTTP transport works the same way (for example, a Claude Desktop custom connector). Point it at the URL above.
 
+### 4. Get the installed command reference
+
+With AI Agent Access enabled, select **Open API documentation** in ZotSeek settings or make a local `GET /zotseek/docs` request on the same host and port as MCP. The endpoint serves this reference as UTF-8 text from the installed build.
+
+MCP clients can discover the same reference with `resources/list` and retrieve it on demand with `resources/read` and `{ "uri": "zotseek://docs/commands" }`. The MCP handshake includes a short pointer. The callable tool list remains focused on the commands themselves. A host that does not expose MCP resources can use the HTTP documentation route.
+
 ## MCP Tools
 
-Documentation alignment (2026-09-13; Plan 74 implementation): the behavior below describes the current MCP contract. The `tools/list` descriptions in `src/server/mcp-endpoint.ts` are aligned with this documentation. Restart Zotero to load the rebuilt plugin, then have the MCP client refresh its tool definitions.
+The behavior below describes the MCP contract. After upgrading the plugin, have the MCP client refresh its tool definitions.
 
 | Tool | Arguments | Returns |
 |------|-----------|---------|
@@ -250,6 +256,7 @@ REST keeps its existing `minSimilarity` query parameter and preference-based def
 
 | Endpoint | Query parameters |
 |----------|------------------|
+| `GET /zotseek/docs` | *(none)*. Returns the installed command reference as UTF-8 text. |
 | `GET /zotseek/search` | `q` *(required)*, `topK`, `mode`, `granularity`, `minSimilarity`, `libraryKey`, optional `collectionKey` and `includeSubcollections` (`true`/`false`), plus `yearFrom`, `yearTo`, `journal`, `author`, `tag`, `exact` (`true`/`false`) |
 | `GET /zotseek/library-map` | `libraryKey` (default `user`) |
 | `GET /zotseek/item` | `itemKey` *(required)*, `libraryKey`, `includeNotes`, `includePdf` (`none`/`pages`/`full`/`references`), `pdfPages`, `pdfAttachmentKey` |
@@ -343,7 +350,7 @@ Zotero can close browser-like requests before a ZotSeek handler runs. PowerShell
 | **Opt-in** | Off by default; you enable it explicitly in ZotSeek settings |
 | **Scoped write** | `index_item` writes index data for one parent item. REST batch jobs index only specified items in one library. OCR creation can save and replace an HTML attachment for one PDF. Explicit OCR restore can write the source PDF cache and update the corresponding ZotSeek index |
 | **Localhost only** | Endpoints bind to the loopback interface; not reachable from the network |
-| **Not reachable from web pages** | Zotero's server blocks browser-originated requests to the data endpoints before they reach ZotSeek, and ZotSeek additionally validates the `Origin` header. The one deliberate exception is the `GET /zotseek/open` link launcher, which browsers can reach by design — it exposes no data and can only select an item or open a PDF in Zotero (strictly validated input, prefetch requests ignored) |
+| **Browser access** | Zotero's server blocks browser-originated requests to data endpoints before they reach ZotSeek, and ZotSeek additionally validates the `Origin` header. The `GET /zotseek/open` link launcher lets a browser select an item or open a PDF in Zotero. The browser-readable `GET /zotseek/docs` route serves fixed text shipped inside the plugin and rejects non-local `Origin` headers. |
 | **Provider-dependent inference** | Index retrieval is local; semantic/Hybrid query embedding can use the selected cloud provider. Returned data is also available to the connected agent |
 
 ## See also

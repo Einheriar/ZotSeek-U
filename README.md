@@ -123,7 +123,7 @@ Results can be grouped by paper section or shown by exact location with matched 
 
 ### 5. Connect an AI Agent
 
-ZotSeek-U uses Zotero's built-in local HTTP server to provide read-only search to MCP clients, without requiring an additional Python service. Zotero must remain open while the connection is in use.
+ZotSeek-U uses Zotero's built-in local HTTP server for MCP and REST. Zotero must remain open while the connection is in use.
 
 First, open **Zotero Settings → Advanced** and enable **Allow other applications on this computer to communicate with Zotero**.
 
@@ -155,7 +155,7 @@ Zotero-Allowed-Request=true
 
 ![Connect ZotSeek in an MCP client](docs/images/readme-mcp-client.png)
 
-The MCP interface can search literature, read item Metadata and Child Notes, retrieve specific PDF pages, and return links that open the result in Zotero. It listens only on localhost, and all tools are read-only: they cannot modify your library or index.
+The MCP interface can search and read literature, inspect the index, update a specified item's index, and restore OCR from a backup. Select **Open API documentation** in ZotSeek settings to read the MCP and REST reference for the installed version. An MCP client can read it on demand via `resources/list` and `resources/read`. Local HTTP scripts can get the same text from `/zotseek/docs`. [API reference](docs/MCP.md)
 
 ## Project Status
 

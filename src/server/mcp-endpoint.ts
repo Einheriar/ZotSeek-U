@@ -24,6 +24,7 @@ import {
   isAllowedOrigin,
 } from './http-tools';
 import { AUDIT_DEFAULT_PAGE_SIZE, AUDIT_MAX_PAGE_SIZE } from '../core/library-audit';
+import { API_DOCUMENTATION_PATH, API_DOCUMENTATION_RESOURCE, readApiDocumentation } from './api-documentation';
 
 declare const Zotero: any;
 
@@ -42,7 +43,8 @@ const SERVER_INSTRUCTIONS =
   'For literature research, search in two stages: usually use up to 5 meaningfully different searches to find candidates. ' +
   'Read the strongest candidates with get_item; only if a key condition remains unresolved, use up to 5 more searches without synonym-only repeats. ' +
   'Prefer metadata, Notes and relevant PDF pages; generally read no more than 4 papers with include_pdf=full. ' +
-  'Stop when the evidence answers the question or the remaining uncertainty can be stated honestly. Reuse candidates in follow-ups. These are soft guidelines, not server quotas.';
+  'Stop when the evidence answers the question or the remaining uncertainty can be stated honestly. Reuse candidates in follow-ups. These are soft guidelines, not server quotas. ' +
+  `For the installed version’s MCP and REST command reference, read ${API_DOCUMENTATION_RESOURCE.uri} via resources/read, or request GET ${API_DOCUMENTATION_PATH} on this server.`;
 
 const TOOL_DEFINITIONS = [
   {
@@ -439,7 +441,7 @@ async function handleMcpMessage(msg: any, inBatch = false): Promise<EndpointResp
             : LATEST_PROTOCOL_VERSION;
         response = ok(id, {
           protocolVersion,
-          capabilities: { tools: { listChanged: false } },
+          capabilities: { tools: { listChanged: false }, resources: {} },
           serverInfo: {
             name: 'zotseek',
             version: Zotero.ZotSeek?.info?.version || 'unknown',
@@ -454,6 +456,23 @@ async function handleMcpMessage(msg: any, inBatch = false): Promise<EndpointResp
       case 'tools/list':
         response = ok(id, { tools: TOOL_DEFINITIONS });
         break;
+      case 'resources/list':
+        response = ok(id, { resources: [API_DOCUMENTATION_RESOURCE] });
+        break;
+      case 'resources/templates/list':
+        response = ok(id, { resourceTemplates: [] });
+        break;
+      case 'resources/read': {
+        const { uri, mimeType } = API_DOCUMENTATION_RESOURCE;
+        if (typeof params?.uri !== 'string') {
+          response = err(200, id, -32602, 'Expected a resource URI.');
+        } else if (params.uri !== uri) {
+          response = err(200, id, -32002, 'Resource not found.');
+        } else {
+          response = ok(id, { contents: [{ uri, mimeType, text: await readApiDocumentation() }] });
+        }
+        break;
+      }
       case 'tools/call':
         // A write requires a response so the caller can observe its final result.
         if (notification && (params?.name === 'index_item' || params?.name === 'restore_ocr_backup')) {

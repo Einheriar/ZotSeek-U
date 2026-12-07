@@ -123,7 +123,7 @@ Cloud Embedding 为可选功能。索引内容和语义查询会发送给云厂�
 
 ### 5. 连接 AI Agent
 
-ZotSeek-U 可以直接使用 Zotero 自带的本地 HTTP 服务向 MCP 客户端提供只读搜索，不需要额外运行 Python 服务。使用时必须保持 Zotero 正在运行。
+ZotSeek-U 使用 Zotero 自带的本地 HTTP 服务提供 MCP 和 REST 接口。调用时需要保持 Zotero 正在运行。
 
 首先前往 **Zotero 设置 → 高级**，启用“允许此计算机上的其他应用程序与 Zotero 通讯”。
 
@@ -155,7 +155,7 @@ Zotero-Allowed-Request=true
 
 ![在 MCP 客户端中连接 ZotSeek](docs/images/readme-mcp-client.png)
 
-MCP 接口可以搜索文献、读取条目 Metadata、Child Notes 和指定 PDF 页面，并返回可在 Zotero 中打开的链接。接口只监听 localhost，所有工具均为只读，不会修改文献库或索引。
+MCP 接口可以搜索和读取文献、查看索引状态、更新指定条目的索引，并从已有备份恢复 OCR。启用「AI 智能体访问」后，点「打开 API 文档」即可查看当前安装版本的 MCP 和 REST 说明。Agent 可通过 MCP 的 `resources/list` 和 `resources/read` 按需读取，本机 HTTP 脚本可访问 `/zotseek/docs`。[API 参考](docs/MCP.md)
 
 ## 项目状态
 

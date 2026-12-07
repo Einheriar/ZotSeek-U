@@ -70,6 +70,12 @@ function copyStaticFiles() {
   fs.cpSync(promptsSrc, promptsDest, { recursive: true });
   console.log('Copied prompts/');
 
+  // Serve the same command reference from the installed build and the repo.
+  const commandDocs = path.resolve(buildDir, 'content/docs');
+  fs.mkdirSync(commandDocs, { recursive: true });
+  fs.copyFileSync(path.resolve(__dirname, '../docs/MCP.md'), path.join(commandDocs, 'MCP.md'));
+  console.log('Copied API documentation');
+
   // Copy manifest.json
   const manifestSrc = path.resolve(__dirname, '../manifest.json');
   const manifestDest = path.resolve(buildDir, 'manifest.json');

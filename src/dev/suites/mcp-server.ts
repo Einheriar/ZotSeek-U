@@ -249,8 +249,18 @@ selfTest.register('mcp-server', async () => {
   }));
 
   scenarios.push(await scenario('unknown method returns -32601', async () => {
-    const { json } = await callMcp('resources/list');
+    const { json } = await callMcp('zotseek/unknown');
     assertEq(json.error.code, -32601, 'error code');
+  }));
+
+  scenarios.push(await scenario('MCP resources expose the bundled command reference on demand', async () => {
+    const { json } = await callMcp('resources/list');
+    const [docs] = json.result.resources;
+    assertEq(docs.uri, 'zotseek://docs/commands', 'documentation URI');
+    const resource = await callMcp('resources/read', { uri: docs.uri });
+    assertTrue(resource.json.result.contents[0].text.includes('/zotseek/index-jobs'), 'REST-only batch command is documented');
+    const unknown = await callMcp('resources/read', { uri: 'zotseek://docs/unknown' });
+    assertEq(unknown.json.error.code, -32002, 'unknown resource error');
   }));
 
   scenarios.push(await scenario('malformed request returns -32600', async () => {
