@@ -17,6 +17,7 @@ import {
 } from './http-tools';
 import { normalizeOcrBackupCreateRequest, OcrBackupCreateError } from '../core/ocr-backup-create';
 import { IndexJobRequestError, normalizeIndexJobRequest, type IndexJobQueue } from '../core/index-job-queue';
+import { ModelIndexCleanupError, parseModelIndexCleanupRequest, type ModelIndexCleanup } from '../core/model-index-cleanup';
 import { getZotero } from '../utils/zotero-helper';
 
 export const REST_PATHS = {
@@ -27,6 +28,8 @@ export const REST_PATHS = {
   libraryMap: '/zotseek/library-map',
   indexItem: '/zotseek/index-item',
   indexJobs: '/zotseek/index-jobs',
+  modelIndexes: '/zotseek/model-indexes',
+  modelIndexCleanup: '/zotseek/model-index-cleanup',
   itemIndexStatus: '/zotseek/item-index-status',
   restoreOcrBackup: '/zotseek/restore-ocr-backup',
   createOcrBackup: '/zotseek/create-ocr-backup',
@@ -272,6 +275,41 @@ export async function handleRestoreOcrBackupRequest(requestData: any): Promise<E
     });
   }
 }
+
+type ModelIndexResponse = [number, Record<string, string>, string];
+
+async function handleModelIndexRequest(request: any, method: 'GET' | 'POST'): Promise<ModelIndexResponse> {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  const reply = (status: number, payload: unknown): ModelIndexResponse => [status, headers, JSON.stringify(payload)];
+  try {
+    if (!isAllowedOrigin(request.headers?.origin)) {
+      throw new ModelIndexCleanupError(403, 'forbidden_origin', 'Model index maintenance requires a local Origin.');
+    }
+    if (request.method !== method) throw new ModelIndexCleanupError(405, 'method_not_allowed', `Use ${method}.`);
+    const cleanup: ModelIndexCleanup | undefined = getZotero()?.ZotSeek?.modelIndexCleanup;
+    if (!cleanup) throw new ModelIndexCleanupError(503, 'unavailable', 'Model index maintenance is unavailable.');
+    return reply(200, method === 'GET' ? await cleanup.list() : await cleanup.run(parseModelIndexCleanupRequest(request.data)));
+  } catch (error) {
+    if (error instanceof ModelIndexCleanupError) return reply(error.status, { reason: { code: error.code, message: error.message } });
+    getZotero()?.logError?.(error);
+    return reply(500, { reason: { code: 'model_index_request_failed', message: 'Unable to complete model index maintenance.' } });
+  }
+}
+
+export function ZotSeekModelIndexesEndpoint(this: any) {}
+ZotSeekModelIndexesEndpoint.prototype = {
+  supportedMethods: ['GET'],
+  permitBookmarklet: false,
+  init: (request: any) => handleModelIndexRequest(request, 'GET'),
+};
+
+export function ZotSeekModelIndexCleanupEndpoint(this: any) {}
+ZotSeekModelIndexCleanupEndpoint.prototype = {
+  supportedMethods: ['POST'],
+  supportedDataTypes: ['application/json'],
+  permitBookmarklet: false,
+  init: (request: any) => handleModelIndexRequest(request, 'POST'),
+};
 
 export async function handleCreateOcrBackupRequest(requestData: any): Promise<EndpointResponse> {
   const denied = originGuard(requestData);

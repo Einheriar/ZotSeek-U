@@ -28,6 +28,7 @@ import { loadLexicalSnapshot, persistLexicalSnapshot, sameLexicalIdentity,
   type LexicalSnapshotIdentity } from './lexical-snapshot';
 import { itemIndexAttemptKeyAffixes } from './item-indexing';
 import { AUDIT_MAX_PAGE_SIZE, type AuditIndexPage, type AuditIndexPageRequest, type AuditIndexRow } from './library-audit';
+import type { ModelIndexRecord, ModelIndexSnapshot } from './model-index-cleanup';
 
 declare const Zotero: any;
 declare const PathUtils: any;
@@ -1741,7 +1742,7 @@ export class VectorStoreSQLite {
   }
 
   /** The revision commits or rolls back with the chunks, never after them. */
-  private async mutateLexicalCorpus(write: () => Promise<void>): Promise<void> {
+  private async mutateLexicalCorpus(write: () => Promise<void>, beforeCommit?: () => void): Promise<void> {
     this.corpusWrites++;
     const task = (async () => {
       try {
@@ -1749,6 +1750,7 @@ export class VectorStoreSQLite {
           await write();
           await Zotero.DB.queryAsync(`UPDATE ${DB_NAME}.metadata
             SET value = CAST(value AS INTEGER) + 1 WHERE key = 'bm25_corpus_revision'`);
+          beforeCommit?.();
         });
       } finally { this.corpusWrites--; }
     })();
@@ -3956,20 +3958,67 @@ export class VectorStoreSQLite {
     return out;
   }
 
+  async listModelIndexRecords(): Promise<ModelIndexRecord[]> {
+    await this.ensureInit();
+    return this.readModelIndexRecords();
+  }
+
+  async previewModelIndex(modelId: string): Promise<ModelIndexSnapshot> {
+    await this.ensureInit();
+    return Zotero.DB.executeTransaction(() => this.readModelIndexSnapshot(modelId));
+  }
+
+  private async readModelIndexSnapshot(modelId: string): Promise<ModelIndexSnapshot> {
+    const { databaseId, revision } = await this.readLexicalIdentity(modelId);
+    const records = await this.readModelIndexRecords(modelId);
+    return { databaseId, revision, records };
+  }
+
+  private async readModelIndexRecords(modelId?: string): Promise<ModelIndexRecord[]> {
+    // Include partitions that have freshness records but no remaining chunks.
+    const filter = modelId === undefined ? '' : 'WHERE entry.model_id = ?';
+    // Zotero's DB wrapper only returns rows when the outer statement is SELECT.
+    const rows = await Zotero.DB.queryAsync(`SELECT * FROM (
+      WITH partitions AS (
+        SELECT entry.model_id, COALESCE(i.library_key, 'orphan') AS library_key,
+               COUNT(DISTINCT entry.item_pk) AS items, COUNT(*) AS chunks,
+               SUM(LENGTH(CAST(entry.embedding AS BLOB))) AS bytes
+        FROM ${DB_NAME}.chunks entry LEFT JOIN ${DB_NAME}.items i ON i.item_pk = entry.item_pk
+        ${filter} GROUP BY entry.model_id, COALESCE(i.library_key, 'orphan')
+        UNION ALL
+        SELECT DISTINCT entry.model_id, COALESCE(i.library_key, 'orphan'), 0, 0, 0
+        FROM ${DB_NAME}.item_models entry LEFT JOIN ${DB_NAME}.items i ON i.item_pk = entry.item_pk
+        ${filter}
+        UNION ALL
+        SELECT DISTINCT entry.model_id, entry.library_key, 0, 0, 0
+        FROM ${DB_NAME}.startup_fingerprints entry ${filter}
+      )
+      SELECT model_id, library_key, SUM(items) AS item_count, SUM(chunks) AS chunk_count, SUM(bytes) AS stored_bytes
+      FROM partitions GROUP BY model_id, library_key
+    ) ORDER BY model_id, library_key`,
+      modelId === undefined ? [] : [modelId, modelId, modelId]);
+    return rows.map((row: any) => ({
+      modelId: row.model_id, libraryKey: row.library_key, items: Number(row.item_count),
+      chunks: Number(row.chunk_count), storedEmbeddingBytes: Number(row.stored_bytes),
+    }));
+  }
+
   /**
    * Delete all chunks and item_models rows for a given model, leaving the
    * items identity rows intact. Returns the count of chunks deleted.
    */
-  async deleteModelEmbeddings(modelId: string): Promise<number> {
+  async deleteModelEmbeddings(modelId: string, verifySnapshot?: (snapshot: ModelIndexSnapshot) => void,
+    beforeCommit?: () => void): Promise<number> {
     await this.ensureInit();
     let deleted = 0;
     await this.mutateLexicalCorpus(async () => {
+      if (verifySnapshot) verifySnapshot(await this.readModelIndexSnapshot(modelId));
       deleted = Number(await Zotero.DB.valueQueryAsync(
         `SELECT COUNT(*) FROM ${DB_NAME}.chunks WHERE model_id = ?`, [modelId]));
       await Zotero.DB.queryAsync(`DELETE FROM ${DB_NAME}.chunks WHERE model_id = ?`, [modelId]);
       await Zotero.DB.queryAsync(`DELETE FROM ${DB_NAME}.item_models WHERE model_id = ?`, [modelId]);
       await Zotero.DB.queryAsync(`DELETE FROM ${DB_NAME}.startup_fingerprints WHERE model_id = ?`, [modelId]);
-    });
+    }, beforeCommit);
     this.invalidateCache();
     return deleted;
   }

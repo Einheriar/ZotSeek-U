@@ -10,6 +10,7 @@ import {
   type ServerModelEntry,
 } from './model-registry';
 import { assertLoopbackUrl } from './loopback-url';
+import { commitModelConfiguration } from './model-index-guard';
 
 declare const Zotero: any;
 declare const IOUtils: any;
@@ -272,24 +273,23 @@ export async function loadServerModelConfig(): Promise<ServerModelConfigLoadResu
       : undefined;
     const parsed = parseServerModelConfig(raw, preferredLegacyId);
     const cache = parsed.kind === 'ready' && parsed.model ? [parsed.model] : [];
-    Zotero.Prefs.set(SERVER_MODELS_PREF, JSON.stringify(cache), true);
-    if (preferredLegacyId && preferredLegacyId !== SERVER_SLOT_SELECTION_ID) {
-      Zotero.Prefs.set('zotseek.embeddingModel', SERVER_SLOT_SELECTION_ID, true);
-    }
-    lastLoadResult = { ...parsed, path, created };
+    await commitModelConfiguration(() => {
+      Zotero.Prefs.set(SERVER_MODELS_PREF, JSON.stringify(cache), true);
+      if (preferredLegacyId && preferredLegacyId !== SERVER_SLOT_SELECTION_ID) {
+        Zotero.Prefs.set('zotseek.embeddingModel', SERVER_SLOT_SELECTION_ID, true);
+      }
+      lastLoadResult = { ...parsed, path, created };
+    });
   } catch (error: any) {
     const message = `Could not read or create the configuration file: ${error?.message || error}`;
-    try { Zotero.Prefs.set(SERVER_MODELS_PREF, '[]', true); } catch { /* ignore */ }
-    lastLoadResult = {
-      kind: 'unknown',
-      model: null,
-      errors: [message],
-      legacySchema: false,
-      path,
-      created,
-    };
+    await commitModelConfiguration(() => {
+      try { Zotero.Prefs.set(SERVER_MODELS_PREF, '[]', true); } catch { /* ignore */ }
+      lastLoadResult = {
+        kind: 'unknown', model: null, errors: [message], legacySchema: false, path, created,
+      };
+    });
   }
-  return lastLoadResult;
+  return lastLoadResult!;
 }
 
 export function getLastServerModelConfigLoadResult(): ServerModelConfigLoadResult | null {

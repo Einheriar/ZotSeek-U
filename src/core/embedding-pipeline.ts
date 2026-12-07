@@ -11,6 +11,7 @@ import { DEFAULT_MODEL_ID, getActiveModel, getModel, ModelConfig, modelBasePath,
 import { findModelLocation, ensureModelsResourceSubstitution } from './model-download';
 import { ServerEmbeddingClient } from './server-embedding-client';
 import { CloudEmbeddingClient } from './cloud-embedding-client';
+import { commitModelConfiguration } from './model-index-guard';
 import { cloudCredentialStore, getCloudCredentialRevision } from './cloud-credential-store';
 import {
   createCloudEmbeddingRequestAdapter,
@@ -717,7 +718,7 @@ export class EmbeddingPipeline {
     this.logger.info(`Switching embedding model to ${found.id}`);
     // The active model is defined by the pref; init() reads it via getActiveModel().
     // Persist it here so the worker reload picks up the requested model.
-    setActiveModelId(found.id);
+    await commitModelConfiguration(() => setActiveModelId(found.id));
     this.reset();
     await this.init();
   }

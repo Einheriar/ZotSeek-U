@@ -265,6 +265,8 @@ REST keeps its existing `minSimilarity` query parameter and preference-based def
 | `POST /zotseek/index-item` | JSON `{ itemKey, libraryKey?, force?, pdfAttachmentKey?, pdfTextSource?: 'pdfworker' \| 'zotero-fulltext-cache' }`; indexes one parent item synchronously and returns its final outcome |
 | `POST /zotseek/index-jobs` | JSON `{ libraryKey, itemKeys, requestId }`; queues an incremental index check for explicitly identified parent items and returns `202` with a job ID |
 | `GET /zotseek/index-jobs?jobId=…` | Returns one batch job's current status, counts, and per-item results |
+| `GET /zotseek/model-indexes` | Read-only inventory of stored indexes by embedding model |
+| `POST /zotseek/model-index-cleanup` | Previews or executes a confirmed deletion of one inactive model index. REST only |
 | `GET /zotseek/item-index-status` | `itemKey` *(required)*, `libraryKey` (default `user`); returns one item's current-model coverage, latest API call and latest Full-PDF diagnostic |
 | `POST /zotseek/create-ocr-backup` | JSON `{ libraryKey, itemKey, pdfAttachmentKey, pages, ocrModel?, sourcePdfSha256?, dryRun?, replaceBackup? }`; previews or saves one verified v1 HTML backup. REST only |
 | `POST /zotseek/restore-ocr-backup` | JSON `{ libraryKey?, itemKey?, pdfAttachmentKey?, collectionKey?, includeSubcollections?, dryRun?, force? }`; defaults to `dryRun: true`; previews or restores verified v1 OCR Backup HTML attachments into `.zotero-ft-cache` and indexes them |
@@ -302,6 +304,16 @@ curl 'http://localhost:23119/zotseek/search?q=neural+synchrony&libraryKey=user&c
   ]
 }
 ```
+
+### Model index cleanup
+
+With AI Agent Access enabled, `GET /zotseek/model-indexes` lists the stored model partitions and `activeModelId` (null if unresolved). Each entry has the full `modelId`, `isActive`, `canCleanup`, `items`, `chunks`, and `storedEmbeddingBytes`. The active model is listed even with zero index coverage. The byte count measures stored embedding values. It does not estimate how much the SQLite file would shrink after compaction.
+
+Send `POST /zotseek/model-index-cleanup` with `{ "action": "preview", "modelId": "<full ID from the list>" }`. This reads the target's counts and affected `libraries` and returns `confirmationToken` and `expiresAt`. The scope is the model's index in every affected local library. `orphan` denotes records that could not be matched to a live library item. Show the scope to the user and obtain explicit confirmation in the agent conversation. Send the same POST with `{ "action": "execute", "modelId": "<same full ID>", "confirmationToken": "<token from preview>" }`. The token expires after 10 minutes, is consumed upon success, and is scoped to the process, access session, model configuration and previewed index revision. The server validates the token and the preview scope; the agent obtains user confirmation.
+
+Success returns `outcome: "deleted"`, the `modelId`, `deletedChunks` and affected `libraries`. Only the target model's index records are removed. Model downloads, other model indexes, Zotero items, attachments, Notes and OCR caches stay in place. The operation does not compact or rebuild the index. Reusing the removed model later requires indexing it again.
+
+Both preview and execute reject the active model (`409 active_model`), even if it became active after preview. An unresolved active model returns `409 active_model_unresolved`. A conflicting index operation returns `409 busy` without consuming a still-valid token. `409 preview_stale` or `409 confirmation_required` calls for a fresh preview and confirmation. Invalid input returns `400`, a missing partition at preview returns `404`, and a failed deletion transaction rolls back with `500`. Disabling access removes both routes and invalidates the tokens. For an interrupted or lost response, list the partitions again to check the outcome. Exposed through REST only.
 
 ### Batch index jobs
 

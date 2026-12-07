@@ -41,6 +41,7 @@ import {
   removeModelFiles,
 } from '../core/model-download';
 import { vectorStoreSQLite } from '../core/vector-store-sqlite';
+import { commitModelConfiguration } from '../core/model-index-guard';
 import { embeddingPipeline } from '../core/embedding-pipeline';
 import { resolveModelInputPolicy } from '../core/model-input-policy';
 import {
@@ -424,7 +425,7 @@ function ensureCloudDisclosure(doc: any, settings: CloudModelSettings): boolean 
 }
 
 async function testCloudConnection(doc: any): Promise<boolean> {
-  const settings = saveCloudSettingsFromUI(doc);
+  const settings = await commitModelConfiguration(() => docAlive(doc) ? saveCloudSettingsFromUI(doc) : null);
   if (!settings) return false;
   if (!settings.configured) {
     setCloudStatus(doc, getString('pref-cloudUnconfigured'));
@@ -1295,7 +1296,7 @@ class PreferencesManager {
             }
           }
           if (id === SERVER_SLOT_SELECTION_ID) {
-            setActiveModelId(SERVER_SLOT_SELECTION_ID);
+            await commitModelConfiguration(() => setActiveModelId(SERVER_SLOT_SELECTION_ID));
             const config = getLastServerModelConfigLoadResult();
             if (config?.kind !== 'ready' || !config.model) {
               embeddingPipeline.reset();
@@ -1397,7 +1398,7 @@ class PreferencesManager {
 
     const saveChangedCloudSettings = async (): Promise<void> => {
       briefService.cancelAll();
-      const settings = saveCloudSettingsFromUI(doc);
+      const settings = await commitModelConfiguration(() => docAlive(doc) ? saveCloudSettingsFromUI(doc) : null);
       if (!settings) return;
       // Reflect verification invalidation before asynchronous model/UI refreshes.
       setCloudStatus(
@@ -1424,7 +1425,7 @@ class PreferencesManager {
       briefModelSuggestionProvider = '';
       briefModelDiscoveryGeneration++;
       briefService.cancelAll();
-      setCloudProvider(newProvider);
+      await commitModelConfiguration(() => setCloudProvider(newProvider));
       await renderCloudSettings(doc);
       await refreshCloudDependents();
       await renderBriefSettings(doc);
@@ -1433,7 +1434,7 @@ class PreferencesManager {
     const resetCloudSettings = doc.getElementById('zotseek-cloud-reset-settings');
     resetCloudSettings?.addEventListener('command', async () => {
       briefService.cancelAll();
-      resetCloudModelSettings();
+      await commitModelConfiguration(() => resetCloudModelSettings());
       await renderCloudSettings(doc);
       await refreshCloudDependents();
       await renderBriefSettings(doc);

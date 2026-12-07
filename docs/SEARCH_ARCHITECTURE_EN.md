@@ -1423,6 +1423,8 @@ Items indexed with the previous model retain their embeddings. Switching back to
 
 ### Model-Aware Indexing and find_similar
 
+[REST model index cleanup](MCP.md#model-index-cleanup) can remove one inactive model's partition after a confirmed preview. The write transaction removes its chunks and index state while preserving model files and other partitions. Model selection commits and the deletion transaction are serialized, and the active model is checked again when executing. Compaction remains a separate operation.
+
 All read paths that gate or drive indexing work are model-aware via `item_models`:
 
 - **`isIndexedByIdentity(libraryKey, itemKey, modelId)`** — used by auto-index and manual "Index Library." An item counts as covered only when a row exists in `item_models` for the active `model_id`. The result is that "Index Library" backfills items not yet covered by the active model, rather than skipping everything that was ever indexed.

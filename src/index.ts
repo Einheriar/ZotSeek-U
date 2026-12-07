@@ -47,6 +47,8 @@ import {
 } from './utils/indexing-mode';
 import { autoIndexManager, IndexCallbackResult, type BatchIndexProgress, type IndexCommitObserver, type StartupCheckResult } from './core/auto-index-manager';
 import { IndexJobQueue, IndexJobRunError, type IndexJobProgress, type IndexJobRequest } from './core/index-job-queue';
+import { ModelIndexCleanup } from './core/model-index-cleanup';
+import { vectorStoreSQLite } from './core/vector-store-sqlite';
 import { createIndexActivityID, saveIndexActivity, type IndexActivityKind, type IndexItemAttempt } from './core/index-activity';
 import { openIndexActivity } from './ui/index-activity';
 import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
@@ -98,6 +100,7 @@ import {
   getActiveModel,
   getActiveModelId,
   getActiveModelSelectionId,
+  CLOUD_SLOT_SELECTION_ID,
   SERVER_SLOT_SELECTION_ID,
 } from './core/model-registry';
 import { initServerManager, shutdownServerManager } from './server/server-manager';
@@ -418,6 +421,21 @@ class ZotSeekPlugin {
     tryAcquire: () => this.tryBeginIndexOperation(false),
     release: token => this.endIndexOperation(token),
     run: (request, token, progress) => this.runIndexJob(request, token, progress),
+  });
+
+  readonly modelIndexCleanup = new ModelIndexCleanup({
+    activeModelId: () => {
+      if (getSelectedServerModelConfigurationIssue() ||
+          (getActiveModelSelectionId() === CLOUD_SLOT_SELECTION_ID && !isCloudModelConfigured())) return null;
+      return getActiveModelId();
+    },
+    list: () => vectorStoreSQLite.listModelIndexRecords(),
+    snapshot: modelId => vectorStoreSQLite.previewModelIndex(modelId),
+    remove: (modelId, verifySnapshot, beforeCommit) =>
+      vectorStoreSQLite.deleteModelEmbeddings(modelId, verifySnapshot, beforeCommit),
+    tryAcquireIndex: () => this.tryBeginIndexOperation(false),
+    releaseIndex: token => this.endIndexOperation(token),
+    createToken: () => Services.uuid.generateUUID().toString().slice(1, -1),
   });
 
   // Hooks for bootstrap.js
