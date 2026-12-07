@@ -3,6 +3,7 @@ import { Logger } from './logger';
 import { getZotero } from './zotero-helper';
 
 declare const Services: any;
+declare const Components: any;
 
 const log = new Logger('IndexProgressNotification');
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -15,7 +16,15 @@ const MINIMUM_INDEX_ALERT_WIDTH = 320;
 
 type WorkArea = { left: number; top: number; width: number; height: number };
 type ProgressChromeWindow = Window & { sizeToContent(): void };
-type DesktopPopup = { window: Window; workArea: WorkArea; moveTo: Window['moveTo'] };
+type NativeWindow = { visibility: boolean };
+type DesktopPopup = {
+  window: ProgressChromeWindow;
+  workArea: WorkArea;
+  moveTo: Window['moveTo'];
+  setVisible: (visible: boolean) => void;
+  close: () => void;
+  ready: boolean;
+};
 const desktopPopups = new Set<DesktopPopup>();
 
 function getWorkArea(screen: Screen & { availLeft?: number; availTop?: number }): WorkArea {
@@ -28,19 +37,64 @@ function getWorkArea(screen: Screen & { availLeft?: number; availTop?: number })
 }
 
 function placePopups(area: WorkArea): void {
+  const popups = [...desktopPopups].filter(popup => !popup.window.closed &&
+    popup.workArea.left === area.left && popup.workArea.top === area.top);
   let bottom = area.top + area.height - BOTTOM_MARGIN;
-  for (const popup of desktopPopups) {
-    if (popup.window.closed || popup.workArea.left !== area.left || popup.workArea.top !== area.top) continue;
+  const positions = new Map<DesktopPopup, { left: number; top: number }>();
+  for (const popup of popups) {
+    if (!popup.ready) break;
     const win = popup.window;
+    const top = bottom - win.outerHeight;
+    // Keep a prefix of the queue visible so a smaller, newer alert cannot jump ahead.
+    if (top < area.top) break;
     const left = Math.max(area.left, area.left + area.width - win.outerWidth - RIGHT_MARGIN);
-    const top = Math.max(area.top, bottom - win.outerHeight);
-    // Use the original method; Zotero's own position requests are routed here.
-    popup.moveTo(left, top);
+    positions.set(popup, { left, top });
     bottom = top - WINDOW_GAP;
+  }
+  for (const popup of popups) {
+    if (!positions.has(popup)) popup.setVisible(false);
+  }
+  // Move up from the top and down from the bottom, leaving room for each move.
+  for (const [popup, { left, top }] of [...positions].reverse()) {
+    if (top < popup.window.screenY) popup.moveTo(left, top);
+  }
+  for (const [popup, { left, top }] of positions) {
+    if (popup.window.screenX !== left || popup.window.screenY !== top) popup.moveTo(left, top);
+    popup.setVisible(true);
   }
 }
 
-/** Supply Zotero.ProgressWindow with an ownerless alert for this instance only. */
+export function closeDesktopNotifications(): void {
+  const popups = [...desktopPopups];
+  desktopPopups.clear();
+  for (const popup of popups) popup.close();
+}
+
+function openHiddenAlert(uri: string, area: WorkArea): [ProgressChromeWindow, NativeWindow] {
+  const { classes, interfaces } = Components;
+  try {
+    const shell = classes['@mozilla.org/appshell/appShellService;1'].getService(interfaces.nsIAppShellService);
+    const chrome = interfaces.nsIWebBrowserChrome;
+    // The window watcher schedules the widget to show on load. Start hidden so
+    // Gecko can measure the full notification before it occupies any desktop space.
+    const alert = shell.createTopLevelWindow(null, Services.io.newURI(uri),
+      chrome.CHROME_OPENAS_CHROME | chrome.CHROME_OPENAS_DIALOG | chrome.CHROME_ALERT | chrome.CHROME_ALWAYS_ON_TOP,
+      shell.SIZE_TO_CONTENT, shell.SIZE_TO_CONTENT);
+    const win = alert.docShell.domWindow as ProgressChromeWindow;
+    win.moveTo(area.left, area.top);
+    return [win, alert.QueryInterface(interfaces.nsIBaseWindow)];
+  } catch (error) {
+    log.warn(`Could not create an initially hidden alert: ${error}`);
+    const win = Services.ww.openWindow(null, uri, '_blank', ALERT_FEATURES, null);
+    const nativeWindow = win.docShell.treeOwner.QueryInterface(interfaces.nsIBaseWindow);
+    // Cancel the watcher's show-on-load before returning to the event loop.
+    nativeWindow.visibility = false;
+    win.moveTo(area.left, area.top);
+    return [win, nativeWindow];
+  }
+}
+
+/** Supply Zotero.ProgressWindow with an ownerless alert without changing its content or actions. */
 export function createIndexProgressHost() {
   const zotero = getZotero();
   const main: (Window & { openDialog: (...args: any[]) => Window }) | null = zotero?.getMainWindow?.();
@@ -48,28 +102,79 @@ export function createIndexProgressHost() {
   let opened: Window | undefined;
   let initialized: Promise<void> | undefined;
   let onMainClose: EventListener | undefined;
+  let visible = false;
+  let hovering = false;
+  let mouseWasOver = false;
+  let remaining: number | undefined;
+  let started = 0;
+  let timer: number | undefined;
+  let close = () => opened?.close();
+  let cleanup: (() => void) | undefined;
+
+  const pauseTimer = () => {
+    if (timer === undefined || remaining === undefined) return;
+    main?.clearTimeout(timer);
+    remaining = Math.max(0, remaining - (Date.now() - started));
+    timer = undefined;
+  };
+  const resumeTimer = () => {
+    if (!visible || hovering || remaining === undefined || timer !== undefined) return;
+    started = Date.now();
+    timer = main?.setTimeout(() => close(), remaining);
+  };
 
   const window = main?.openDialog ? {
     openDialog(uri: string, name: string, features: string): Window {
       const area = getWorkArea(main.screen);
       let win: ProgressChromeWindow;
-      let independent = false;
+      let nativeWindow: NativeWindow | undefined;
       try {
-        const left = Math.max(area.left, area.left + area.width - 460);
-        const top = Math.max(area.top, area.top + area.height - 175);
-        win = Services.ww.openWindow(null, uri, '_blank', `${ALERT_FEATURES},left=${left},top=${top}`, null);
-        independent = true;
+        [win, nativeWindow] = openHiddenAlert(uri, area);
       } catch (error) {
         log.warn(`Could not open an independent indexing notification: ${error}`);
         win = main.openDialog(uri, name, features) as ProgressChromeWindow;
       }
       opened = win;
+      if (nativeWindow) {
+        const widget = nativeWindow;
+        // Register before load so simultaneous creates keep their call order.
+        popup = {
+          window: win, workArea: area, moveTo: win.moveTo.bind(win), ready: false,
+          close: () => close(),
+          setVisible(next) {
+            if (next === visible) return;
+            visible = next;
+            if (!next) {
+              hovering = false;
+              pauseTimer();
+            }
+            widget.visibility = next;
+            win.document.documentElement.toggleAttribute('data-zotseek-notification-visible', next);
+            if (next) resumeTimer();
+          },
+        };
+        desktopPopups.add(popup);
+      }
+      cleanup = () => {
+        cleanup = undefined;
+        pauseTimer();
+        remaining = undefined;
+        visible = false;
+        // A direct OS close bypasses ProgressWindow.close().
+        zotero.ProgressWindowSet?.remove?.(win);
+        if (onMainClose) main.removeEventListener('close', onMainClose);
+        if (popup) {
+          desktopPopups.delete(popup);
+          popup = undefined;
+          placePopups(area);
+        }
+      };
       initialized = new Promise<void>(resolve => {
         win.addEventListener('load', () => {
           const doc = win.document;
           if (doc.documentURI !== uri) return;
           doc.documentElement.setAttribute('data-zotseek-index-notification', '');
-          if (independent) {
+          if (popup) {
             // Zotero loads its custom title bar before this event. On Windows the
             // custom frame is thick even though the alert has no native title bar.
             if (zotero.isWin) {
@@ -79,31 +184,39 @@ export function createIndexProgressHost() {
               const width = Math.min(MINIMUM_INDEX_ALERT_WIDTH, area.width - 2 * RIGHT_MARGIN);
               if (width > 0) doc.documentElement.style.minWidth = `${width}px`;
             }
-            popup = { window: win, workArea: area, moveTo: win.moveTo.bind(win) };
-            desktopPopups.add(popup);
-            win.moveTo = () => placePopups(area);
-            placePopups(area);
+            const box = doc.getElementById('zotero-progress-text-box');
+            if (box) {
+              box.style.maxHeight = `${Math.max(1, area.height - BOTTOM_MARGIN - 56)}px`;
+              box.style.overflowY = 'auto';
+            }
+            win.moveTo = () => { if (popup?.ready) placePopups(area); };
+            win.addEventListener('resize', () => { if (popup?.ready) placePopups(area); });
+            win.addEventListener('mouseover', () => {
+              hovering = mouseWasOver = true;
+              pauseTimer();
+            });
+            win.addEventListener('mouseout', event => {
+              const { screenX, screenY } = event;
+              if (screenX >= win.screenX && screenX < win.screenX + win.outerWidth &&
+                  screenY >= win.screenY && screenY < win.screenY + win.outerHeight) return;
+              hovering = false;
+              resumeTimer();
+            });
           }
           win.addEventListener('unload', event => {
-            if (event.target !== doc) return;
-            // A direct OS close bypasses ProgressWindow.close().
-            zotero.ProgressWindowSet?.remove?.(win);
-            if (onMainClose) main.removeEventListener('close', onMainClose);
-            if (popup) {
-              desktopPopups.delete(popup);
-              popup = undefined;
-              placePopups(area);
-            }
+            if (event.target === doc) cleanup?.();
           });
           // Refit after the native load handler has populated the rows and
-          // Gecko has switched to the thinner frame. Otherwise short alerts
-          // can keep the initial right-hand gutter until their content changes.
-          win.setTimeout(() => {
-            if (popup && !win.closed) {
-              win.sizeToContent();
-              placePopups(area);
-            }
+          // Gecko has switched to the thinner frame.
+          main.setTimeout(() => {
+            if (popup && !win.closed) win.sizeToContent();
             resolve();
+            // Let custom rows render before considering the popup for display.
+            void Promise.resolve().then(() => {
+              if (!popup || win.closed) return;
+              popup.ready = true;
+              placePopups(area);
+            });
           }, 0);
         }, { once: true });
       });
@@ -117,9 +230,33 @@ export function createIndexProgressHost() {
 
   return {
     window,
+    manage<T extends { startCloseTimer: (ms?: number, requireMouseOver?: boolean) => void; close: () => void }>(progress: T): T {
+      if (!window) return progress;
+      const nativeTimer = progress.startCloseTimer.bind(progress);
+      const nativeClose = progress.close.bind(progress);
+      close = () => progress.close();
+      progress.startCloseTimer = (ms = 2500, requireMouseOver = false) => {
+        if (!popup) {
+          nativeTimer(ms, requireMouseOver);
+          return;
+        }
+        if (requireMouseOver && !mouseWasOver) return;
+        pauseTimer();
+        remaining = ms;
+        resumeTimer();
+      };
+      progress.close = () => {
+        pauseTimer();
+        remaining = undefined;
+        nativeClose();
+        // A close before the native document loads may not dispatch our unload handler.
+        if (popup && !popup.ready) cleanup?.();
+      };
+      return progress;
+    },
     reposition(): boolean {
       if (!popup) return false;
-      placePopups(popup.workArea);
+      if (popup.ready) placePopups(popup.workArea);
       return true;
     },
     afterLoad(callback: (win: Window) => void): void {
@@ -132,6 +269,11 @@ export function createIndexProgressHost() {
 }
 
 export type IndexProgressHost = ReturnType<typeof createIndexProgressHost>;
+
+export function createDesktopProgressWindow(closeOnClick = true, host = createIndexProgressHost()): any {
+  const { ProgressWindow } = getZotero();
+  return host.manage(new ProgressWindow({ closeOnClick, window: host.window }));
+}
 
 const WARNING_STYLE = `
   .zotseek-index-warning { margin-top: 8px; }

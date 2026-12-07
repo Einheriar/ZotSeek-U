@@ -25,7 +25,6 @@ export interface StableProgressOptions {
   cancelOnWindowClose?: boolean;
   /** Route OS close and the alert's close control through the safe-stop boundary. */
   stopOnWindowClose?: boolean;
-  desktopNotification?: boolean;
 }
 
 // Cap on visible checkpoint lines. Every createLine makes Zotero's _move()
@@ -40,7 +39,7 @@ const MAX_CHECKPOINT_LINES = 4;
 export class StableProgressWindow {
   private progressWindow: any;
   private progressWin: any = null; // The actual window object
-  private readonly desktopHost?: IndexProgressHost;
+  private readonly desktopHost: IndexProgressHost;
   private logger: Logger;
   private cancelled = false;
   private cancelCallback?: () => void;
@@ -80,16 +79,17 @@ export class StableProgressWindow {
     this.stopTooltip = options.stopTooltip || '';
     this.cancelOnWindowClose = options.cancelOnWindowClose === true;
     this.stopOnWindowClose = options.stopOnWindowClose === true;
-    this.desktopHost = options.desktopNotification ? createIndexProgressHost() : undefined;
+    this.desktopHost = createIndexProgressHost();
     this.startTime = Date.now();
     
     try {
       // Create the progress window with toolkit
       this.progressWindow = new ProgressWindowHelper(options.title, {
-        window: this.desktopHost?.window,
+        window: this.desktopHost.window,
         closeOnClick: options.closeOnClick ?? false,
         closeTime: -1, // Don't auto-close
       });
+      this.desktopHost.manage(this.progressWindow.win);
       
       // Create initial progress line
       this.currentLine = this.progressWindow.createLine({
@@ -201,19 +201,19 @@ export class StableProgressWindow {
   }
 
   addTruncationWarning(count: number, canRaiseLimit = false): void {
-    if (!this.cancelled && this.progressWindow && this.desktopHost) {
+    if (!this.cancelled && this.progressWindow) {
       addIndexTruncationWarning(this.progressWindow.win, this.desktopHost, count, () => this.ensureSize(), canRaiseLimit);
     }
   }
 
   addWarning(title: string, detail: string): void {
-    if (!this.cancelled && this.progressWindow && this.desktopHost) {
+    if (!this.cancelled && this.progressWindow) {
       addIndexWarning(this.progressWindow.win, this.desktopHost, title, detail, () => this.ensureSize());
     }
   }
 
   addAction(label: string, action: () => void): void {
-    if (!this.cancelled && this.progressWindow && this.desktopHost) {
+    if (!this.cancelled && this.progressWindow) {
       addIndexNotificationAction(this.progressWindow.win, this.desktopHost, label, action, () => this.ensureSize());
     }
   }
@@ -286,8 +286,7 @@ export class StableProgressWindow {
 
         // Auto-close after delay (15 seconds to allow reading stats)
         if (autoClose) {
-          this.programmaticClose = true;
-          this.progressWindow.startCloseTimer(15000);
+          this.closeAfter(15000);
         }
       } else {
         this.logger.info(`Complete: ${message || 'Done'}`);
@@ -315,8 +314,7 @@ export class StableProgressWindow {
 
         // Keep error visible longer
         if (autoClose) {
-          this.programmaticClose = true;
-          this.progressWindow.startCloseTimer(8000);
+          this.closeAfter(8000);
         }
       } else {
         this.logger.error(`Error shown: ${message}`);
@@ -324,6 +322,11 @@ export class StableProgressWindow {
     } catch (error) {
       this.logger.error('Failed to show error:', error);
     }
+  }
+
+  closeAfter(duration: number): void {
+    this.programmaticClose = true;
+    this.progressWindow?.startCloseTimer(duration);
   }
   
   /**
@@ -574,7 +577,7 @@ export class StableProgressWindow {
       // _move() bottom-anchors after sizeToContent while resizeTo above keeps
       // the top edge fixed; correcting in one direction only lets the window
       // ratchet upward off-screen (issue #14), so always re-anchor
-      if (!this.desktopHost?.reposition() && mainWindow) {
+      if (!this.desktopHost.reposition() && mainWindow) {
         const mainBottom = mainWindow.screenY + mainWindow.outerHeight;
         let newY = mainBottom - targetHeight - 10; // 10px padding from bottom
         const availTop = win.screen?.availTop ?? 0;
@@ -694,11 +697,12 @@ export function showQuickNotification(
   message: string,
   type: 'default' | 'success' | 'fail' = 'default',
   duration = 5000,
-  options: { desktop?: boolean } = {},
 ): void {
   try {
-    const host = options.desktop ? createIndexProgressHost() : undefined;
-    new ProgressWindowHelper('Semantic Search', { closeOnClick: true, window: host?.window })
+    const host = createIndexProgressHost();
+    const progress = new ProgressWindowHelper('Semantic Search', { closeOnClick: true, window: host.window });
+    host.manage(progress.win);
+    progress
       .createLine({
         text: message,
         type,

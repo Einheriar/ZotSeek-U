@@ -82,7 +82,7 @@ import { metadataIdentityCache } from './core/metadata-identity-cache';
 import { getString } from './utils/locale';
 // Use stable progress window from toolkit to avoid crashes
 import { StableProgressWindow, showQuickNotification } from './utils/stable-progress';
-import { addIndexTruncationWarning, createIndexProgressHost } from './utils/index-progress-notification';
+import { addIndexTruncationWarning, closeDesktopNotifications, createDesktopProgressWindow, createIndexProgressHost } from './utils/index-progress-notification';
 // UI components
 import { searchDialog } from './ui/search-dialog';
 import { searchDialogWithVTable } from './ui/search-dialog-with-vtable';
@@ -1300,7 +1300,7 @@ class ZotSeekPlugin {
         processed: result.rebuilt + kept,
         updated: result.rebuilt,
         kept,
-      }), kept ? 'fail' : 'success', 5000, { desktop: true });
+      }), kept ? 'fail' : 'success');
     } catch (error: any) {
       this.logger.error(`Chunk strategy update failed: ${error?.message || error}`);
       this.showAlert(indexFailureMessage(error));
@@ -1348,7 +1348,6 @@ class ZotSeekPlugin {
     if (!show || result.skipped || result.paused) return;
     const progress = new StableProgressWindow({
       title: getString('indexing-complete'),
-      desktopNotification: true,
     });
     progress.complete(getString(result.interrupted ? 'indexing-activityInterrupted' : 'indexing-resultChecked', {
       count: result.checked,
@@ -2495,7 +2494,7 @@ class ZotSeekPlugin {
     if (this.isIndexOperationBusy()) {
       const status = await this.getActiveChunkStrategyStatus().catch(() => null);
       if (status?.state === 'rebuild-required') {
-        showQuickNotification(getString('indexing-strategyUpdateBlocked'), 'fail', 5000, { desktop: true });
+        showQuickNotification(getString('indexing-strategyUpdateBlocked'), 'fail');
       } else this.showAlert(getString('indexing-alreadyInProgress'));
       return;
     }
@@ -2577,7 +2576,7 @@ class ZotSeekPlugin {
         getString('indexing-removeResult', { count: removed }),
         getString('indexing-removeNotIndexed', { count: selected.size - removed }),
       ].join('\n');
-      showQuickNotification(msg, removed > 0 ? 'success' : 'default', 5000, { desktop: true });
+      showQuickNotification(msg, removed > 0 ? 'success' : 'default');
       this.logger.info(msg);
     } catch (error: any) {
       this.logger.error(`Failed to remove from index: ${error?.message || error}`);
@@ -2823,7 +2822,6 @@ class ZotSeekPlugin {
     // Create stable progress window using toolkit
     const progressWindow: any = executionOptions.headless ? createNoopIndexProgressWindow() : new StableProgressWindow({
       title: getString('indexing-title'),
-      desktopNotification: true,
       stopOnWindowClose: true,
       stopLabel: getString('indexing-pauseAction'),
       stoppingLabel: getString('indexing-pausingAction'),
@@ -3247,7 +3245,7 @@ class ZotSeekPlugin {
         this.logger.error(`Indexing failed: ${error}`);
         progressWindow.error(indexFailureMessage(error), false);
         // Keep window open for 10 seconds so user can see the error
-        setTimeout(() => progressWindow.close(), 10000);
+        progressWindow.closeAfter(10000);
         this.showAlert(indexFailureMessage(error));
         // Leave PENDING_PREF set — user may want to retry on next startup.
       }
@@ -3285,7 +3283,7 @@ class ZotSeekPlugin {
 
     // Show progress window immediately
     const desktopHost = createIndexProgressHost();
-    const progressWin = new (Z.ProgressWindow as any)({ closeOnClick: true, window: desktopHost.window });
+    const progressWin = createDesktopProgressWindow(true, desktopHost);
     progressWin.changeHeadline(getString('indexing-progressTitle'));
 
     // Get truncated title for display (max 35 chars)
@@ -3583,10 +3581,7 @@ class ZotSeekPlugin {
     this.indexing = true;
     const Z = getZotero();
     const indexingModelId = getActiveModelId();
-    const progressWin: any = executionOptions.headless ? null : new (Z.ProgressWindow as any)({
-      closeOnClick: true,
-      window: createIndexProgressHost().window,
-    });
+    const progressWin = executionOptions.headless ? null : createDesktopProgressWindow();
     progressWin?.changeHeadline(getString('indexing-progressTitle'));
     const itemRow: any = executionOptions.headless
       ? { setText: () => undefined, setIcon: () => undefined }
@@ -4002,6 +3997,7 @@ class ZotSeekPlugin {
     autoIndexManager.stop();
     indexFreshnessNotifier.stop();
     metadataIdentityCache.stop();
+    closeDesktopNotifications();
 
     // Release the main-thread tokenizer and its bounded text-count cache.
     tokenizerService.reset();

@@ -5,6 +5,7 @@
 
 import { getZotero } from '../utils/zotero-helper';
 import { getString } from '../utils/locale';
+import { createDesktopProgressWindow } from '../utils/index-progress-notification';
 import { API_DOCUMENTATION_PATH } from '../server/api-documentation';
 import {
   CanonicalIndexingMode,
@@ -1875,14 +1876,14 @@ class PreferencesManager {
       await this.loadHealthStats();
       await this.loadStatsAndCheckMismatch();
 
-      const pw = new Z.ProgressWindow({ closeOnClick: true });
+      const pw = createDesktopProgressWindow();
       pw.changeHeadline('ZotSeek');
       pw.addDescription(getString('pref-purgeOrphansResult', { count: removed }));
       pw.show();
       pw.startCloseTimer(4000);
     } catch (e: any) {
       this.logger.error(`purgeOrphans failed: ${e?.message || e}`);
-      const pw = new Z.ProgressWindow({ closeOnClick: true });
+      const pw = createDesktopProgressWindow();
       pw.changeHeadline(getString('pref-purgeOrphansError'));
       pw.show();
       pw.startCloseTimer(4000);
@@ -2032,7 +2033,7 @@ class PreferencesManager {
     try {
       const result = await Z.ZotSeek.compactDatabase();
       // Show success as a brief progress window
-      const pw = new Z.ProgressWindow({ closeOnClick: true });
+      const pw = createDesktopProgressWindow();
       pw.changeHeadline(getString('pref-compacted'));
       pw.addDescription(result);
       pw.show();
@@ -2041,7 +2042,7 @@ class PreferencesManager {
       await this.loadStatsAndCheckMismatch();
       await this.loadCompactionInfo();
     } catch (e: any) {
-      const pw = new Z.ProgressWindow({ closeOnClick: true });
+      const pw = createDesktopProgressWindow();
       pw.changeHeadline(getString('pref-compactionFailed'));
       this.logger.error('Database compaction failed', e);
       pw.addDescription(getString(e?.code === 'INDEX_BUSY' ? 'indexing-alreadyInProgress' : 'pref-compactionError'));
