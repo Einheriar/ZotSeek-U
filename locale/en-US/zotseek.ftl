@@ -839,6 +839,21 @@ zotseek-indexing-activityReadError = The activity log could not be opened.
 
 zotseek-indexing-activitySaved = Index saved or updated
 
+zotseek-indexing-activityPartialHistory = Some history records could not be read.
+zotseek-indexing-activityStatusCompleted = Completed
+zotseek-indexing-activityStatusIssues = Finished · { $count } incomplete
+zotseek-indexing-activityStatusPaused = Paused
+zotseek-indexing-activityStatusInterrupted = Interrupted
+zotseek-indexing-activityStatusUnchanged = No changes
+zotseek-indexing-activityCountChecked = Checked
+zotseek-indexing-activityCountNew = New
+zotseek-indexing-activityCountUpdated = Updated
+zotseek-indexing-activityCountUnchanged = Unchanged
+zotseek-indexing-activityCountFailed = Incomplete
+zotseek-indexing-activityCountRemoved = Indexes removed
+zotseek-indexing-activityItemNew = Index created
+zotseek-indexing-activityItemUpdated = Index updated
+
 zotseek-indexing-activityInterrupted = Indexing was interrupted.
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

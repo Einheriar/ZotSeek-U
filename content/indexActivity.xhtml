@@ -2,16 +2,81 @@
 <?xml-stylesheet href="chrome://global/skin/global.css" type="text/css"?>
 <window xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
         xmlns:html="http://www.w3.org/1999/xhtml"
-        width="640" height="480" persist="screenX screenY width height">
+        width="664" height="500" persist="screenX screenY width height">
   <html:style>
     @namespace html url(http://www.w3.org/1999/xhtml);
-    html|article { padding: 16px; overflow: auto; flex: 1; }
-    html|details { border-block-end: 1px solid color-mix(in srgb, CanvasText 17%, transparent); padding-block: 10px; }
-    html|summary { cursor: pointer; font-weight: 600; }
-    html|ul { padding-inline-start: 20px; }
-    html|li { margin-block: 5px; }
-    html|a { color: LinkText; }
-    [data-index-failed] { color: light-dark(#884500, #ffc375); }
+    html|article {
+      color-scheme: light dark;
+      --rule: light-dark(#dfe3e9, #41464e);
+      --muted: light-dark(#59616e, #afb7c4);
+      --quiet: light-dark(#f4f6f8, #292d33);
+      --warning: light-dark(#854810, #ffce8b);
+      --saved: light-dark(#256247, #a6d9b6);
+      padding: 8px 16px 12px;
+      overflow: auto;
+      flex: 1;
+    }
+    html|details + html|details { border-block-start: 1px solid var(--rule); }
+    html|summary {
+      display: grid;
+      grid-template-columns: 12px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 6px;
+      list-style: none;
+      cursor: pointer;
+    }
+    html|summary:hover { background: var(--quiet); }
+    html|summary::before {
+      content: "";
+      inline-size: 6px;
+      block-size: 6px;
+      border-inline-end: 1px solid var(--muted);
+      border-block-end: 1px solid var(--muted);
+      transform: rotate(-45deg);
+    }
+    html|details[open] > html|summary::before { transform: rotate(45deg); }
+    :dir(rtl) html|details:not([open]) > html|summary::before { transform: rotate(45deg); }
+    .activity-labels, .activity-status, .activity-items { overflow-wrap: anywhere; }
+    .activity-context { display: block; color: var(--muted); margin-block-start: 2px; }
+    .activity-status { color: var(--muted); font-weight: 500; }
+    .activity-status[data-state="Completed"], .activity-item-saved { color: var(--saved); }
+    .activity-status[data-state="Paused"] { color: light-dark(#365b92, #aac9f8); }
+    .activity-status[data-state="Issues"], .activity-status[data-state="Interrupted"], .activity-item-warning { color: var(--warning); }
+    .activity-detail { padding: 0 6px 12px 26px; }
+    .activity-counts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 4px;
+      background: var(--quiet);
+    }
+    html|dl.activity-counts > html|div { display: flex; align-items: baseline; gap: 5px; }
+    html|dt { color: var(--muted); }
+    html|dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .activity-warning {
+      margin: 8px 0 0;
+      padding: 7px 9px;
+      background: light-dark(#fff4e0, #3b3022);
+      color: var(--warning);
+      border-radius: 4px;
+    }
+    .activity-note { color: var(--muted); margin: 8px 0 0; }
+    .activity-items { list-style: none; margin: 6px 0 0; padding: 0; }
+    .activity-items > html|li {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(90px, 40%);
+      gap: 4px 12px;
+      padding: 7px 0;
+      border-block-end: 1px solid var(--rule);
+    }
+    .activity-items > html|li:last-child { border-block-end: 0; }
+    @media (max-width: 435px) {
+      .activity-detail { padding-inline: 6px; }
+      .activity-items > html|li { grid-template-columns: minmax(0, 1fr); }
+    }
   </html:style>
   <html:article id="zotseek-index-activity"/>
 </window>

@@ -49,7 +49,7 @@ import { autoIndexManager, IndexCallbackResult, type BatchIndexProgress, type In
 import { IndexJobQueue, IndexJobRunError, type IndexJobProgress, type IndexJobRequest } from './core/index-job-queue';
 import { ModelIndexCleanup } from './core/model-index-cleanup';
 import { vectorStoreSQLite } from './core/vector-store-sqlite';
-import { createIndexActivityID, saveIndexActivity, type IndexActivityKind, type IndexItemAttempt } from './core/index-activity';
+import { createIndexActivityID, saveIndexActivity, shouldRecordIndexActivity, type IndexActivityKind, type IndexItemAttempt } from './core/index-activity';
 import { openIndexActivity } from './ui/index-activity';
 import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
 import {
@@ -1328,19 +1328,24 @@ class ZotSeekPlugin {
     result: StartupCheckResult, kind: IndexActivityKind, scope: string, startedAt: string, show: boolean,
   ): Promise<void> {
     const items = result.activity ?? [];
+    const updated = result.rebuilt + result.notesUpdated + result.baselined;
+    const failures = items.filter(item => item.reason);
+    const interrupted = result.interrupted === true;
+    const summary = { new: result.indexedNew, updated, unchanged: result.unchanged,
+      failed: result.paused || interrupted ? failures.length : result.failed };
+    if (!shouldRecordIndexActivity(kind, summary, result.removed, result.paused, interrupted, result.skipped)) return;
     const taskID = createIndexActivityID();
     let saved = false;
     try {
       await saveIndexActivity({
         id: taskID, kind, scope, startedAt, endedAt: new Date().toISOString(), paused: result.paused,
-        interrupted: result.interrupted === true, checked: result.checked, removed: result.removed, items,
+        interrupted, checked: result.checked, removed: result.removed, items, summary,
       });
       saved = true;
     } catch (error) {
       this.logger.error('Could not save the index activity', error);
     }
     if (!show || result.skipped || result.paused) return;
-    const updated = result.rebuilt + result.notesUpdated + result.baselined;
     const progress = new StableProgressWindow({
       title: getString('indexing-complete'),
       desktopNotification: true,
@@ -1352,7 +1357,6 @@ class ZotSeekPlugin {
     progress.addLine(getString('indexing-resultNew', { count: result.indexedNew }));
     progress.addLine(getString('indexing-resultUpdated', { count: updated }));
     progress.addLine(getString('indexing-resultRemoved', { count: result.removed }));
-    const failures = items.filter(item => item.reason);
     progress.addLine(getString('indexing-resultFailed', {
       count: result.interrupted ? failures.length : result.failed,
     }));

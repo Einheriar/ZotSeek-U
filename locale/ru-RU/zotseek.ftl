@@ -836,6 +836,21 @@ zotseek-indexing-activityReadError = Не удалось открыть журн
 
 zotseek-indexing-activitySaved = Индекс сохранён или обновлён
 
+zotseek-indexing-activityPartialHistory = Некоторые записи журнала не удалось прочитать.
+zotseek-indexing-activityStatusCompleted = Завершено
+zotseek-indexing-activityStatusIssues = Завершено · незаконченных: { $count }
+zotseek-indexing-activityStatusPaused = Приостановлено
+zotseek-indexing-activityStatusInterrupted = Прервано
+zotseek-indexing-activityStatusUnchanged = Без изменений
+zotseek-indexing-activityCountChecked = Проверено
+zotseek-indexing-activityCountNew = Новые
+zotseek-indexing-activityCountUpdated = Обновлено
+zotseek-indexing-activityCountUnchanged = Без изменений
+zotseek-indexing-activityCountFailed = Не завершено
+zotseek-indexing-activityCountRemoved = Индексы удалены
+zotseek-indexing-activityItemNew = Индекс создан
+zotseek-indexing-activityItemUpdated = Индекс обновлён
+
 zotseek-indexing-activityInterrupted = Индексация прервана.
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

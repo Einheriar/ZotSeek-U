@@ -818,6 +818,21 @@ zotseek-indexing-activityReadError = アクティビティログを開けませ�
 
 zotseek-indexing-activitySaved = インデックスを保存または更新
 
+zotseek-indexing-activityPartialHistory = 一部の履歴を読み込めませんでした。
+zotseek-indexing-activityStatusCompleted = 完了
+zotseek-indexing-activityStatusIssues = 処理終了 · 未完了 { $count } 件
+zotseek-indexing-activityStatusPaused = 一時停止
+zotseek-indexing-activityStatusInterrupted = 中断
+zotseek-indexing-activityStatusUnchanged = 変更なし
+zotseek-indexing-activityCountChecked = 確認
+zotseek-indexing-activityCountNew = 新規
+zotseek-indexing-activityCountUpdated = 更新
+zotseek-indexing-activityCountUnchanged = 変更なし
+zotseek-indexing-activityCountFailed = 未完了
+zotseek-indexing-activityCountRemoved = 削除した索引
+zotseek-indexing-activityItemNew = インデックスを作成
+zotseek-indexing-activityItemUpdated = インデックスを更新
+
 zotseek-indexing-activityInterrupted = インデックス処理が中断されました。
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

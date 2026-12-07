@@ -835,6 +835,21 @@ zotseek-indexing-activityReadError = 无法打开活动日志。
 
 zotseek-indexing-activitySaved = 索引已保存或更新
 
+zotseek-indexing-activityPartialHistory = 部分历史记录无法读取。
+zotseek-indexing-activityStatusCompleted = 已完成
+zotseek-indexing-activityStatusIssues = 已结束 · { $count } 个未完成
+zotseek-indexing-activityStatusPaused = 已暂停
+zotseek-indexing-activityStatusInterrupted = 已中断
+zotseek-indexing-activityStatusUnchanged = 无变化
+zotseek-indexing-activityCountChecked = 检查
+zotseek-indexing-activityCountNew = 新建
+zotseek-indexing-activityCountUpdated = 更新
+zotseek-indexing-activityCountUnchanged = 未变化
+zotseek-indexing-activityCountFailed = 未完成
+zotseek-indexing-activityCountRemoved = 移除索引
+zotseek-indexing-activityItemNew = 已新建索引
+zotseek-indexing-activityItemUpdated = 已更新索引
+
 zotseek-indexing-activityInterrupted = 索引任务中断。
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

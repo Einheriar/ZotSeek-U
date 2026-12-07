@@ -840,6 +840,21 @@ zotseek-indexing-activityReadError = No se pudo abrir el registro de actividad.
 
 zotseek-indexing-activitySaved = Índice guardado o actualizado
 
+zotseek-indexing-activityPartialHistory = No se pudieron leer algunos registros del historial.
+zotseek-indexing-activityStatusCompleted = Completado
+zotseek-indexing-activityStatusIssues = Finalizado · { $count } sin completar
+zotseek-indexing-activityStatusPaused = En pausa
+zotseek-indexing-activityStatusInterrupted = Interrumpido
+zotseek-indexing-activityStatusUnchanged = Sin cambios
+zotseek-indexing-activityCountChecked = Revisados
+zotseek-indexing-activityCountNew = Nuevos
+zotseek-indexing-activityCountUpdated = Actualizados
+zotseek-indexing-activityCountUnchanged = Sin cambios
+zotseek-indexing-activityCountFailed = Incompletos
+zotseek-indexing-activityCountRemoved = Índices eliminados
+zotseek-indexing-activityItemNew = Índice creado
+zotseek-indexing-activityItemUpdated = Índice actualizado
+
 zotseek-indexing-activityInterrupted = La indexación se ha interrumpido.
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

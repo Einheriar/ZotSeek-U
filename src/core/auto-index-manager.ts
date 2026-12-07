@@ -846,7 +846,7 @@ export class AutoIndexManager {
     const result = this.emptyResult();
     const batch = options.batch;
     if (options.captureActivity && allowWrites) result.activity = [];
-    const record = (item: any, outcome: IndexItemAttempt) => {
+    const record = (item: any, outcome: IndexItemAttempt & Pick<IndexActivityItem, 'outcome'>) => {
       if (!result.activity) return;
       const identity = identityFromItem(item);
       if (identity) result.activity.push({
@@ -1043,7 +1043,7 @@ export class AutoIndexManager {
           indexFreshnessTracker.clearDirty(identity);
           if (persistFreshness && configFingerprintNeedsUpgrade) {
             result.baselined++;
-            record(item, {});
+            record(item, { outcome: 'updated' });
           }
           else result.unchanged++;
           report(item, 'unchanged');
@@ -1074,7 +1074,7 @@ export class AutoIndexManager {
             indexFreshnessTracker.clearDirty(identity);
             if (persistFreshness) {
               result.baselined++;
-              record(item, {});
+              record(item, { outcome: 'updated' });
             }
             else result.unchanged++;
             report(item, 'unchanged');
@@ -1123,7 +1123,7 @@ export class AutoIndexManager {
             indexFreshnessTracker.clearDirty(identity);
             if (persistFreshness) {
               result.baselined++;
-              record(item, {});
+              record(item, { outcome: 'updated' });
             }
             else result.unchanged++;
             report(item, 'unchanged');
@@ -1205,7 +1205,7 @@ export class AutoIndexManager {
           if (callbackResult.interrupted) result.interrupted = true;
           for (const item of phaseItems) {
             const attempted = callbackResult.attempts?.get(item.id);
-            if (persisted.has(item.id)) record(item, attempted || {});
+            if (persisted.has(item.id)) record(item, { ...attempted, outcome: newIDs.has(item.id) ? 'new' : 'updated' });
             else if ((!callbackResult.paused && !callbackResult.interrupted) || attempted) {
               record(item, { reason: attempted?.reason || 'other' });
               if (!finalized.has(item.id)) report(item, 'failed', indexJobFailure(attempted));

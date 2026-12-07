@@ -818,6 +818,21 @@ zotseek-indexing-activityReadError = 활동 기록을 열 수 없습니다.
 
 zotseek-indexing-activitySaved = 색인 저장 또는 업데이트
 
+zotseek-indexing-activityPartialHistory = 일부 기록을 읽을 수 없습니다.
+zotseek-indexing-activityStatusCompleted = 완료
+zotseek-indexing-activityStatusIssues = 종료 · 미완료 { $count }개
+zotseek-indexing-activityStatusPaused = 일시 중지
+zotseek-indexing-activityStatusInterrupted = 중단됨
+zotseek-indexing-activityStatusUnchanged = 변경 없음
+zotseek-indexing-activityCountChecked = 확인
+zotseek-indexing-activityCountNew = 신규
+zotseek-indexing-activityCountUpdated = 업데이트
+zotseek-indexing-activityCountUnchanged = 변경 없음
+zotseek-indexing-activityCountFailed = 미완료
+zotseek-indexing-activityCountRemoved = 삭제된 색인
+zotseek-indexing-activityItemNew = 색인 생성됨
+zotseek-indexing-activityItemUpdated = 색인 업데이트됨
+
 zotseek-indexing-activityInterrupted = 색인 작업이 중단되었습니다.
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

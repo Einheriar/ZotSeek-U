@@ -840,6 +840,21 @@ zotseek-indexing-activityReadError = Le journal d’activité n’a pas pu être
 
 zotseek-indexing-activitySaved = Index enregistré ou mis à jour
 
+zotseek-indexing-activityPartialHistory = Certaines entrées de l’historique n’ont pas pu être lues.
+zotseek-indexing-activityStatusCompleted = Terminé
+zotseek-indexing-activityStatusIssues = Terminé · { $count } incomplets
+zotseek-indexing-activityStatusPaused = En pause
+zotseek-indexing-activityStatusInterrupted = Interrompu
+zotseek-indexing-activityStatusUnchanged = Aucun changement
+zotseek-indexing-activityCountChecked = Vérifiés
+zotseek-indexing-activityCountNew = Nouveaux
+zotseek-indexing-activityCountUpdated = Mis à jour
+zotseek-indexing-activityCountUnchanged = Inchangés
+zotseek-indexing-activityCountFailed = Incomplets
+zotseek-indexing-activityCountRemoved = Index retirés
+zotseek-indexing-activityItemNew = Index créé
+zotseek-indexing-activityItemUpdated = Index mis à jour
+
 zotseek-indexing-activityInterrupted = L’indexation a été interrompue.
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

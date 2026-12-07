@@ -836,6 +836,21 @@ zotseek-indexing-activityReadError = เปิดบันทึกกิจก�
 
 zotseek-indexing-activitySaved = บันทึกหรืออัปเดตดัชนีแล้ว
 
+zotseek-indexing-activityPartialHistory = ไม่สามารถอ่านประวัติบางรายการได้
+zotseek-indexing-activityStatusCompleted = เสร็จสิ้น
+zotseek-indexing-activityStatusIssues = จบงาน · ไม่เสร็จ { $count } รายการ
+zotseek-indexing-activityStatusPaused = หยุดชั่วคราว
+zotseek-indexing-activityStatusInterrupted = ถูกขัดจังหวะ
+zotseek-indexing-activityStatusUnchanged = ไม่มีการเปลี่ยนแปลง
+zotseek-indexing-activityCountChecked = ตรวจสอบแล้ว
+zotseek-indexing-activityCountNew = สร้างใหม่
+zotseek-indexing-activityCountUpdated = อัปเดต
+zotseek-indexing-activityCountUnchanged = ไม่เปลี่ยนแปลง
+zotseek-indexing-activityCountFailed = ไม่เสร็จ
+zotseek-indexing-activityCountRemoved = ดัชนีที่ลบ
+zotseek-indexing-activityItemNew = สร้างดัชนีแล้ว
+zotseek-indexing-activityItemUpdated = อัปเดตดัชนีแล้ว
+
 zotseek-indexing-activityInterrupted = การทำดัชนีหยุดกลางคัน
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }

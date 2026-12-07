@@ -841,6 +841,21 @@ zotseek-indexing-activityReadError = Das Aktivitätsprotokoll konnte nicht geöf
 
 zotseek-indexing-activitySaved = Index gespeichert oder aktualisiert
 
+zotseek-indexing-activityPartialHistory = Einige Verlaufsdaten konnten nicht gelesen werden.
+zotseek-indexing-activityStatusCompleted = Abgeschlossen
+zotseek-indexing-activityStatusIssues = Beendet · { $count } unvollständig
+zotseek-indexing-activityStatusPaused = Pausiert
+zotseek-indexing-activityStatusInterrupted = Unterbrochen
+zotseek-indexing-activityStatusUnchanged = Keine Änderungen
+zotseek-indexing-activityCountChecked = Geprüft
+zotseek-indexing-activityCountNew = Neu
+zotseek-indexing-activityCountUpdated = Aktualisiert
+zotseek-indexing-activityCountUnchanged = Unverändert
+zotseek-indexing-activityCountFailed = Unvollständig
+zotseek-indexing-activityCountRemoved = Indizes entfernt
+zotseek-indexing-activityItemNew = Index erstellt
+zotseek-indexing-activityItemUpdated = Index aktualisiert
+
 zotseek-indexing-activityInterrupted = Die Indexierung wurde unterbrochen.
 
 zotseek-indexing-activityTask = { $date } · { $type } · { $scope }
