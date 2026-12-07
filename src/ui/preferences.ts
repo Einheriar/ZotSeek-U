@@ -6,7 +6,6 @@
 import { getZotero } from '../utils/zotero-helper';
 import { getString } from '../utils/locale';
 import { createDesktopProgressWindow } from '../utils/index-progress-notification';
-import { API_DOCUMENTATION_PATH } from '../server/api-documentation';
 import {
   CanonicalIndexingMode,
   hasIndexingModeMismatch,
@@ -1049,11 +1048,6 @@ class PreferencesManager {
       (window as any).MozXULElement?.insertFTLIfNeeded('zotseek.ftl');
 
       const doc = window.document;
-      const mcpDocsButton = doc.getElementById('zotseek-mcpserver-open-docs');
-      mcpDocsButton?.addEventListener('command', () => {
-        const url = mcpDocsButton.getAttribute('data-url');
-        if (url) getZotero()?.launchURL(url);
-      });
       const aboutVersion = doc.getElementById('zotseek-about-version-value');
       if (aboutVersion) aboutVersion.textContent = pluginVersion || '—';
 
@@ -2147,8 +2141,6 @@ class PreferencesManager {
     const infoDiv = doc.getElementById('zotseek-mcpserver-info') as HTMLElement | null;
     const warningEl = doc.getElementById('zotseek-mcpserver-warning') as HTMLElement | null;
     const cmdEl = doc.getElementById('zotseek-mcpserver-command') as HTMLElement | null;
-    const docsButton = doc.getElementById('zotseek-mcpserver-open-docs');
-    docsButton?.removeAttribute('data-url');
 
     if (!enabled) {
       if (infoDiv) infoDiv.style.display = 'none';
@@ -2167,7 +2159,6 @@ class PreferencesManager {
       if (cmdEl) {
         cmdEl.textContent = `claude mcp add --transport http --scope user zotseek http://localhost:${port}/zotseek/mcp`;
       }
-      docsButton?.setAttribute('data-url', `http://localhost:${port}${API_DOCUMENTATION_PATH}`);
     } else {
       if (infoDiv) infoDiv.style.display = 'none';
       if (warningEl) warningEl.style.display = 'block';

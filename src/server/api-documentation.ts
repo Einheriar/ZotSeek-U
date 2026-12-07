@@ -33,8 +33,7 @@ export function ZotSeekApiDocumentationEndpoint(this: any) {}
 ZotSeekApiDocumentationEndpoint.prototype = {
   supportedMethods: ['GET'],
   permitBookmarklet: false,
-  // Browser navigation is needed for the settings link. The response is a
-  // fixed, packaged text file. It never reads Zotero data or caller paths.
+  // Local browser clients can read this fixed, packaged text file.
   allowRequestsFromUnsafeWebContent: true,
   init: handleDocumentationRequest,
 };

@@ -155,7 +155,7 @@ Zotero-Allowed-Request=true
 
 ![在 MCP 客户端中连接 ZotSeek](docs/images/readme-mcp-client.png)
 
-MCP 接口可以搜索和读取文献、查看索引状态、更新指定条目的索引，并从已有备份恢复 OCR。启用「AI 智能体访问」后，点「打开 API 文档」即可查看当前安装版本的 MCP 和 REST 说明。Agent 可通过 MCP 的 `resources/list` 和 `resources/read` 按需读取，本机 HTTP 脚本可访问 `/zotseek/docs`。[API 参考](docs/MCP.md)
+MCP 接口可以搜索和读取文献、查看索引状态、更新指定条目的索引，并从已有备份恢复 OCR。启用「AI 智能体访问」后，Agent 可通过 MCP 的 `resources/list` 和 `resources/read` 按需读取当前安装版本的 MCP 和 REST 说明。本机 HTTP 客户端也可访问 `GET /zotseek/docs`。[API 参考](docs/MCP.md)
 
 ## 项目状态
 

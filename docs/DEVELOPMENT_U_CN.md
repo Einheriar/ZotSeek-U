@@ -257,7 +257,7 @@ REST 批量任务将排除项记为 `skipped`，保留已有索引供常规维�
 
 Plan 85 的 [旧模型索引清理](MCP.md#model-index-cleanup) 通过两个本地 REST 入口列出模型分区，并在用户确认预览后清理单个旧模型。进程内的一次性凭证绑定模型配置与 SQLite 语料版本。删除前取得索引锁，模型配置提交与删除事务互斥，并在写事务内复核活动模型与预览快照。保留模型文件、当前模型和其他分区的索引。设置界面与 MCP 工具清单沿用现状。
 
-构建把同一份 [MCP 与 REST 命令参考](MCP.md) 放入 `content/docs/MCP.md`，发布脚本将随 `build/` 收录。启用 AI 智能体访问后，设置页「打开 API 文档」使用 Zotero 当前本地端口跳转到 `GET /zotseek/docs`。MCP 同时通过 `resources/list` 声明文档，通过 `resources/read` 按需返回相同内容。握手只附带入口提示，文档正文由客户端需要时读取。文档路由只返回随包的固定文本。
+构建把 [MCP 与 REST 命令参考](MCP.md) 放入 `content/docs/MCP.md`，发布脚本将随 `build/` 收录。启用 AI 智能体访问后，客户端可以按握手提示，通过 `resources/list` 发现文档并用 `resources/read` 按需读取。HTTP 客户端可在 Zotero 当前本地端口请求 `GET /zotseek/docs`，获得同一份随包说明。
 
 MCP `search` 的可选布尔参数 `exclude_books` 为 `true` 时，在候选截断前排除整书、独立书章和两类条目的 Child Notes 命中。显式传 `false` 时允许两类条目参与；省略参数时，整书按 ZotSeek 设置处理，独立书章仍可命中。该参数只在 MCP 入口公开，检索复用现有索引和 BM25 语料统计。
 

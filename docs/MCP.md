@@ -49,9 +49,9 @@ Any other MCP client that supports the HTTP transport works the same way (for ex
 
 ### 4. Get the installed command reference
 
-With AI Agent Access enabled, select **Open API documentation** in ZotSeek settings or make a local `GET /zotseek/docs` request on the same host and port as MCP. The endpoint serves this reference as UTF-8 text from the installed build.
+With AI Agent Access enabled, the MCP handshake points clients to the installed command reference. Discover it with `resources/list` and read it on demand with `resources/read` and `{ "uri": "zotseek://docs/commands" }`.
 
-MCP clients can discover the same reference with `resources/list` and retrieve it on demand with `resources/read` and `{ "uri": "zotseek://docs/commands" }`. The MCP handshake includes a short pointer. The callable tool list remains focused on the commands themselves. A host that does not expose MCP resources can use the HTTP documentation route.
+Local HTTP clients can retrieve the same reference as UTF-8 text with `GET /zotseek/docs` on the same host and port as MCP.
 
 ## MCP Tools
 

@@ -155,7 +155,7 @@ Zotero-Allowed-Request=true
 
 ![Connect ZotSeek in an MCP client](docs/images/readme-mcp-client.png)
 
-The MCP interface can search and read literature, inspect the index, update a specified item's index, and restore OCR from a backup. Select **Open API documentation** in ZotSeek settings to read the MCP and REST reference for the installed version. An MCP client can read it on demand via `resources/list` and `resources/read`. Local HTTP scripts can get the same text from `/zotseek/docs`. [API reference](docs/MCP.md)
+The MCP interface can search and read literature, inspect the index, update a specified item's index, and restore OCR from a backup. With AI Agent Access enabled, an MCP client can discover and read the installed version's MCP and REST reference on demand via `resources/list` and `resources/read`. Local HTTP clients can get the same text from `GET /zotseek/docs`. [API reference](docs/MCP.md)
 
 ## Project Status
 
