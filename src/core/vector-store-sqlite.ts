@@ -26,6 +26,8 @@ import {
 import { LexicalDocument, T0BM25Index } from './lexical-search';
 import { loadLexicalSnapshot, persistLexicalSnapshot, sameLexicalIdentity,
   type LexicalSnapshotIdentity } from './lexical-snapshot';
+import { itemIndexAttemptKeyAffixes } from './item-indexing';
+import { AUDIT_MAX_PAGE_SIZE, type AuditIndexPage, type AuditIndexPageRequest, type AuditIndexRow } from './library-audit';
 
 declare const Zotero: any;
 declare const PathUtils: any;
@@ -2159,6 +2161,120 @@ export class VectorStoreSQLite {
       sources: (sources || []).map((source: unknown) => String(source)),
       ...(pdfKeys?.length === 1 ? { pdfAttachmentKey: String(pdfKeys[0]) } : {}),
     };
+  }
+
+  /** Inspect one bounded collection page without initializing or repairing storage. */
+  async readCollectionAuditPage(request: AuditIndexPageRequest): Promise<AuditIndexPage> {
+    if (!Number.isInteger(request.pageSize) || request.pageSize < 1 || request.pageSize > AUDIT_MAX_PAGE_SIZE) {
+      throw new Error('audit_library: invalid internal page size.');
+    }
+    if (!this.initialized || !this.attached || !(await this.isAttachmentLive())) {
+      throw new Error('audit_library: the initialized ZotSeek index is unavailable.');
+    }
+    const db = Zotero.DB;
+    if (db.inTransaction?.()) throw new Error('audit_library: database transaction in progress; retry this page.');
+    const [attemptPrefix, attemptSuffix] = itemIndexAttemptKeyAffixes(request.libraryKey, request.modelId);
+
+    // Use one SELECT for membership, chunks, diagnostics and live attachment relations.
+    // Zotero.DB.queryAsync returns rows only for statements starting with SELECT or PRAGMA.
+    let rows: Array<AuditIndexRow & { hasMore: number }>;
+    try {
+      rows = await db.queryAsync(`SELECT * FROM (
+        WITH RECURSIVE
+        request AS (
+          SELECT ? AS libraryID, ? AS collectionKey, ? AS recursive, ? AS afterKey,
+                 ? AS pageSize, ? AS libraryKey, ? AS modelId, ? AS excludedTag,
+                 ? AS attemptPrefix, ? AS attemptSuffix, ? AS linkedUrlMode
+        ),
+        root AS (
+          SELECT c.collectionID FROM main.collections c, request r
+          WHERE c.libraryID = r.libraryID AND c.key = r.collectionKey
+            AND NOT EXISTS (SELECT 1 FROM main.deletedCollections d WHERE d.collectionID = c.collectionID)
+        ),
+        scope(collectionID) AS (
+          SELECT collectionID FROM root
+          UNION
+          SELECT c.collectionID FROM scope s JOIN main.collections c ON c.parentCollectionID = s.collectionID, request r
+          WHERE r.recursive = 1 AND c.libraryID = r.libraryID
+            AND NOT EXISTS (SELECT 1 FROM main.deletedCollections d WHERE d.collectionID = c.collectionID)
+        ),
+        members AS (
+          SELECT i.itemID, i.key AS itemKey, i.itemTypeID, t.typeName AS itemType
+          FROM request r JOIN main.items i ON i.libraryID = r.libraryID
+          JOIN main.itemTypesCombined t ON t.itemTypeID = i.itemTypeID
+          WHERE i.key > r.afterKey AND t.typeName NOT IN ('attachment', 'note', 'annotation')
+            AND NOT EXISTS (SELECT 1 FROM main.deletedItems d WHERE d.itemID = i.itemID)
+            AND EXISTS (SELECT 1 FROM main.collectionItems ci JOIN scope s USING (collectionID) WHERE ci.itemID = i.itemID)
+          ORDER BY i.key LIMIT (SELECT pageSize + 1 FROM request)
+        ),
+        page AS (SELECT * FROM members ORDER BY itemKey LIMIT (SELECT pageSize FROM request)),
+        index_rows AS (
+          SELECT p.itemID, i.item_pk, i.title, im.indexed_at, im.was_truncated, im.pages_indexed, im.pages_total
+          FROM page p CROSS JOIN request r
+          JOIN ${DB_NAME}.items i ON i.library_key = r.libraryKey AND i.item_key = p.itemKey
+          JOIN ${DB_NAME}.item_models im ON im.item_pk = i.item_pk AND im.model_id = r.modelId
+        ),
+        pdf_tags AS (
+          SELECT i.itemID, c.pdf_attachment_key AS attachmentKey, COUNT(*) AS chunkCount,
+                 c.text_source IN ('fulltext', 'methods', 'findings', 'content') AS isPdf
+          FROM index_rows i CROSS JOIN request r
+          JOIN ${DB_NAME}.chunks c ON c.item_pk = i.item_pk AND c.model_id = r.modelId
+          GROUP BY i.itemID, isPdf, attachmentKey
+        ),
+        chunk_counts AS (
+          SELECT itemID, SUM(chunkCount) AS chunkCount,
+                 SUM(CASE WHEN isPdf THEN chunkCount ELSE 0 END) AS pdfChunkCount,
+                 SUM(CASE WHEN isPdf AND COALESCE(attachmentKey, '') = '' THEN chunkCount ELSE 0 END) AS pdfChunksWithoutKey
+          FROM pdf_tags GROUP BY itemID
+        ),
+        pdf_sources AS (
+          SELECT p.itemID, json_group_array(json_object('attachmentKey', p.attachmentKey, 'state', CASE
+            WHEN a.itemID IS NULL OR d.itemID IS NOT NULL THEN 'missing'
+            WHEN at.itemID IS NULL OR COALESCE(at.contentType, '') != 'application/pdf'
+              OR at.linkMode = r.linkedUrlMode THEN 'not_pdf'
+            WHEN at.parentItemID IS NOT p.itemID THEN 'different_parent'
+            ELSE 'linked' END)) AS sourcesJson
+          FROM pdf_tags p CROSS JOIN request r
+          LEFT JOIN main.items a ON a.libraryID = r.libraryID AND a.key = p.attachmentKey
+          LEFT JOIN main.itemAttachments at ON at.itemID = a.itemID
+          LEFT JOIN main.deletedItems d ON d.itemID = a.itemID
+          WHERE p.isPdf AND COALESCE(p.attachmentKey, '') != ''
+          GROUP BY p.itemID
+        ),
+        title_field AS (SELECT fieldID FROM main.fields WHERE fieldName = 'title')
+        SELECT p.itemKey,
+               COALESCE(title_value.value, i.title, '') AS title,
+               p.itemType,
+               (SELECT t.name FROM main.itemTags it JOIN main.tags t USING (tagID)
+                WHERE r.excludedTag != '' AND it.itemID = p.itemID AND t.name = r.excludedTag LIMIT 1) AS matchedTag,
+               i.indexed_at AS indexedAt, f.config_fingerprint AS configFingerprint,
+               i.was_truncated AS wasTruncated, i.pages_indexed AS pagesIndexed, i.pages_total AS pagesTotal,
+               COALESCE(n.chunkCount, 0) AS chunkCount, COALESCE(n.pdfChunkCount, 0) AS pdfChunkCount,
+               COALESCE(n.pdfChunksWithoutKey, 0) AS pdfChunksWithoutKey,
+               sources.sourcesJson AS pdfSourcesJson, attempt.value AS attemptJson,
+               (SELECT COUNT(*) FROM members) > r.pageSize AS hasMore
+        FROM root CROSS JOIN request r LEFT JOIN page p ON 1
+        LEFT JOIN index_rows i ON i.itemID = p.itemID
+        LEFT JOIN chunk_counts n ON n.itemID = p.itemID
+        LEFT JOIN pdf_sources sources ON sources.itemID = p.itemID
+        LEFT JOIN ${DB_NAME}.startup_fingerprints f
+          ON f.library_key = r.libraryKey AND f.item_key = p.itemKey AND f.model_id = r.modelId
+        LEFT JOIN ${DB_NAME}.metadata attempt ON attempt.key = r.attemptPrefix || p.itemKey || r.attemptSuffix
+        LEFT JOIN title_field tf ON 1
+        LEFT JOIN main.baseFieldMappings b ON b.itemTypeID = p.itemTypeID AND b.baseFieldID = tf.fieldID
+        LEFT JOIN main.itemData td ON td.itemID = p.itemID AND td.fieldID = COALESCE(b.fieldID, tf.fieldID)
+        LEFT JOIN main.itemDataValues title_value ON title_value.valueID = td.valueID
+      ) ORDER BY itemKey`, [request.libraryId, request.collectionKey, request.includeSubcollections ? 1 : 0,
+        request.afterKey, request.pageSize, request.libraryKey, request.modelId, request.excludeTag,
+        attemptPrefix, attemptSuffix, Zotero.Attachments.LINK_MODE_LINKED_URL]);
+    } catch (error) {
+      this.logger.warn('Collection audit query failed', error);
+      throw new Error('audit_library: could not read a consistent collection audit page.');
+    }
+    if (db.inTransaction?.()) throw new Error('audit_library: database changed during the audit; retry this page.');
+    if (!rows.length) throw new Error('audit_library: collection_key must be a live collection in the specified library.');
+    // A NULL item key is the sentinel for an existing collection with no members on this page.
+    return { rows: rows.filter(row => row.itemKey !== null), hasMore: rows[0].hasMore === 1 };
   }
 
   /**

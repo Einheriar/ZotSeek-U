@@ -96,14 +96,17 @@ export interface ItemAttemptMetadataStore {
 
 const ITEM_ATTEMPT_KEY_PREFIX = 'item_index_attempt_v1';
 
+export function itemIndexAttemptKeyAffixes(libraryKey: string, modelId: string): [string, string] {
+  return [`${ITEM_ATTEMPT_KEY_PREFIX}:${encodeURIComponent(libraryKey)}:`, `:${encodeURIComponent(modelId)}`];
+}
+
 export function itemIndexAttemptMetadataKey(
   libraryKey: string,
   itemKey: string,
   modelId: string,
 ): string {
-  return [ITEM_ATTEMPT_KEY_PREFIX, libraryKey, itemKey, modelId]
-    .map(part => encodeURIComponent(part))
-    .join(':');
+  const [prefix, suffix] = itemIndexAttemptKeyAffixes(libraryKey, modelId);
+  return `${prefix}${encodeURIComponent(itemKey)}${suffix}`;
 }
 
 export async function readItemIndexAttempt(
@@ -113,6 +116,15 @@ export async function readItemIndexAttempt(
   modelId: string,
 ): Promise<ItemIndexAttemptHistory> {
   const value = await store.getMetadata(itemIndexAttemptMetadataKey(libraryKey, itemKey, modelId));
+  return decodeItemIndexAttemptHistory(value, libraryKey, itemKey, modelId);
+}
+
+export function decodeItemIndexAttemptHistory(
+  value: unknown,
+  libraryKey: string,
+  itemKey: string,
+  modelId: string,
+): ItemIndexAttemptHistory {
   if (!value || typeof value !== 'object') return { lastAttempt: null, lastPdfAttempt: null };
   const history = value as ItemIndexAttemptHistory;
   const isMatchingAttempt = (attempt: ItemIndexAttempt | null | undefined): attempt is ItemIndexAttempt =>

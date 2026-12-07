@@ -60,6 +60,7 @@ Documentation alignment (2026-09-13; Plan 74 implementation): the behavior below
 | `index_status` | *(none)* | `{ready, modelLoaded, indexedPapers, totalChunks, modelId, activeModel, coverage, configurationError?, lastIndexed, storageUsedBytes}` |
 | `index_item` | `item_key` *(required)*; `library_key` (default `user`); `force` (default `false`); optional `pdf_attachment_key`; optional `pdf_text_source` (`pdfworker` \| `zotero-fulltext-cache`) | Synchronously index or update one parent item; returns the final outcome and latest attempt |
 | `get_item_index_status` | `item_key` *(required)*; `library_key` (default `user`) | Current-model coverage, freshness state, stored sources and latest API/PDF attempt diagnostics |
+| `audit_library` | `library_key` and `collection_key` *(required)*; `include_subcollections` (default `false`); `page_size` (1–500, default 200); optional `cursor`; `include_not_checked` (default `false`) | One read-only page of index findings for a specified collection and the current model |
 | `restore_ocr_backup` | Optional `library_key` (default `user`), `item_key` (with optional `pdf_attachment_key`), `collection_key` (with optional `include_subcollections`, default `true`), `dry_run` (default `true`), `force` (default `false`) | Preview or execute on-demand restore from sibling v1 OCR Backup HTML attachments into `.zotero-ft-cache` and ZotSeek's active-model index |
 
 ### Search parameter behavior
@@ -94,6 +95,19 @@ This reads one Zotero parent item's current-model index status. The response sep
 Invalid identities and SQLite status-query errors are reported as errors rather than represented as an unindexed item. This tool is per-item; the existing `index_status` remains the global model and coverage summary.
 
 The REST equivalents accept the same stable item identity: `POST /zotseek/index-item` with a JSON object (`itemKey`, `libraryKey`, `force`, `pdfAttachmentKey`, `pdfTextSource`), and `GET /zotseek/item-index-status?itemKey=...&libraryKey=...`. Invalid request types return HTTP 400; indexing or status-storage failures return HTTP 500; an active indexing operation returns HTTP 409. MCP represents a failed or busy index tool call as an error result the agent can inspect.
+
+### `audit_library`
+
+Specify one live Zotero collection using `library_key` (`user` or `group:<groupID>`) and its eight-character `collection_key`. The default covers direct members. Set `include_subcollections: true` to include descendants, with membership deduplicated. The tool processes up to `page_size` live parent items in item-key order. Send `nextCursor` as `cursor` with the same scope while `hasMore` is true, even when the returned `items` list is empty. Scope or model/mode changes require a fresh first page. Each page reports the data observed for that request. An absent or invalid collection, unavailable index, or failed query returns a tool error.
+
+| Check | Evidence |
+|---|---|
+| `A01` | `index_truncated` comes from the stored truncation flag, including Notes or input truncation. |
+| `A02` | `pdf_low_page_coverage` flags a stored Full index with zero or one indexed PDF page out of multiple known pages. It is a review cue. |
+| `A03` | `pdf_multiple_main_abstained` refers to the latest recorded Full-mode PDF attempt with `multiple-main`, even if an older index survived or no index was written. |
+| `A04` | `indexed_pdf_attachment_missing`, `indexed_pdf_attachment_mismatch`, and `indexed_pdf_sources_mixed` inspect the saved PDF keys and live attachment relations. Missing legacy provenance is an evidence gap. `pdfContentVerification` is `not_checked`. |
+
+`summary` counts scanned and indexed items, affected items, findings by code, and evidence gaps for this page. Each check counts `finding`, `no_finding`, `not_applicable` and `not_checked`. The `items` array gives stable library/item keys, current exclusion, stored mode and timestamp, `findings` with evidence, and `notChecked`. Set `include_not_checked: true` to also list items that only have evidence gaps. Audit executes read-only metadata queries against the initialized index. It performs no PDF extraction, model loading, index updates, repairs, or rebuilds.
 
 ### `restore_ocr_backup`
 

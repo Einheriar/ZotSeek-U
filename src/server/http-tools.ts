@@ -5,12 +5,13 @@
  * class methods may not land on the runtime prototype.
  * Uses the `Zotero` global directly.
  *
- * All operations are read-only adapters over the existing search engines.
+ * This module maps tool arguments and results to ZotSeek operations.
  */
 import { searchEngine, SearchResult } from '../core/search-engine';
 import { HybridSearchEngine, HybridSearchResult, SearchMode } from '../core/hybrid-search';
 import { getVectorStore } from '../core/storage-factory';
 import { getActiveModelId } from '../core/model-registry';
+import { AUDIT_DEFAULT_PAGE_SIZE, AUDIT_MAX_PAGE_SIZE, summarizeLibraryAudit } from '../core/library-audit';
 import {
   getSelectedServerModelConfigurationIssue,
   serverModelConfigurationErrorMessage,
@@ -30,6 +31,8 @@ import {
 } from '../utils/pdf-preprocessor';
 import { OPEN_PATH } from './open-endpoint';
 import { normalizeProductIndexingMode } from '../core/search-policy';
+import { getIndexingMode } from '../utils/chunker';
+import { readIndexExclusionPolicy } from '../utils/index-exclusion';
 import {
   MIN_SIMILARITY_PERCENT_BOUNDS,
   normalizeMinSimilarityPercent,
@@ -1392,6 +1395,61 @@ export async function runGetItemIndexStatusTool(args: any): Promise<any> {
   const api = Zotero.ZotSeek?.api;
   if (typeof api?.getItemIndexStatus !== 'function') throw new Error('Item index status API is unavailable.');
   return api.getItemIndexStatus(request);
+}
+
+const AUDIT_ALLOWED_ARGS = ['library_key', 'collection_key', 'include_subcollections', 'page_size', 'cursor', 'include_not_checked'];
+
+function auditCursorKey(cursor: unknown, context: readonly (string | boolean | number)[]): string {
+  if (cursor === undefined) return '';
+  try {
+    if (typeof cursor !== 'string' || !cursor.length || cursor.length > 4096) throw new Error('invalid cursor');
+    const decoded: unknown = JSON.parse(decodeURIComponent(atob(cursor)));
+    if (!Array.isArray(decoded) || decoded.length !== context.length + 1 ||
+      !context.every((value, index) => value === decoded[index])) throw new Error('cursor scope changed');
+    const key: unknown = decoded[context.length];
+    if (typeof key !== 'string' || !/^[A-Z0-9]{8}$/.test(key)) throw new Error('invalid item key');
+    return key;
+  } catch {
+    throw new Error('audit_library: cursor is invalid for this collection or index configuration; start from the first page.');
+  }
+}
+
+export async function runAuditLibraryTool(args: unknown) {
+  const operation = 'audit_library';
+  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error(`${operation}: arguments must be an object.`);
+  if (Object.keys(args).some(key => !AUDIT_ALLOWED_ARGS.includes(key))) throw new Error(`${operation}: unknown argument.`);
+  const { library_key, collection_key, include_subcollections = false, page_size = AUDIT_DEFAULT_PAGE_SIZE,
+    cursor, include_not_checked = false } = args as Record<string, unknown>;
+  if (typeof library_key !== 'string' || !/^(user|group:[1-9]\d*)$/.test(library_key.trim()) ||
+    (library_key.trim() !== 'user' && !Number.isSafeInteger(Number(library_key.trim().slice(6))))) {
+    throw new Error(`${operation}: library_key is required and must be user or group:<positive integer>.`);
+  }
+  const libraryKey = canonicalLibraryKey(library_key);
+  const collectionKey = normalizeCollectionKey(collection_key, operation);
+  if (typeof include_subcollections !== 'boolean' || typeof include_not_checked !== 'boolean') {
+    throw new Error(`${operation}: include_subcollections and include_not_checked must be booleans.`);
+  }
+  if (typeof page_size !== 'number' || !Number.isInteger(page_size) || page_size < 1 || page_size > AUDIT_MAX_PAGE_SIZE) {
+    throw new Error(`${operation}: page_size must be an integer from 1 to ${AUDIT_MAX_PAGE_SIZE}.`);
+  }
+  const libraryId = resolveLibraryId(libraryKey, operation);
+  if (libraryId === undefined) throw new Error(`${operation}: library unavailable.`);
+  const configurationIssue = getSelectedServerModelConfigurationIssue();
+  if (configurationIssue) throw new Error(serverModelConfigurationErrorMessage(configurationIssue));
+  const modelId = getActiveModelId();
+  const currentMode = getIndexingMode(Zotero);
+  const scope = { libraryKey, collectionKey, includeSubcollections: include_subcollections };
+  const context = [1, libraryKey, collectionKey, include_subcollections, modelId, currentMode] as const;
+  const afterKey = auditCursorKey(cursor, context);
+  const exclusion = readIndexExclusionPolicy(Zotero);
+  const page = await getVectorStore().readCollectionAuditPage({ ...scope,
+    libraryId, modelId, pageSize: page_size, afterKey, excludeTag: exclusion.excludeTag });
+  if (getActiveModelId() !== modelId || getIndexingMode(Zotero) !== currentMode) {
+    throw new Error(`${operation}: index configuration changed while reading; start from the first page.`);
+  }
+  const nextCursor = page.hasMore
+    ? btoa(encodeURIComponent(JSON.stringify([...context, page.rows[page.rows.length - 1].itemKey]))) : null;
+  return summarizeLibraryAudit(page, scope, modelId, currentMode, exclusion, include_not_checked, nextCursor);
 }
 
 const RESTORE_OCR_BACKUP_ALLOWED_ARGS = [

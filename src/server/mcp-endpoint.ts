@@ -19,9 +19,11 @@ import {
   runGetLibraryMapTool,
   runIndexItemTool,
   runGetItemIndexStatusTool,
+  runAuditLibraryTool,
   runRestoreOcrBackupTool,
   isAllowedOrigin,
 } from './http-tools';
+import { AUDIT_DEFAULT_PAGE_SIZE, AUDIT_MAX_PAGE_SIZE } from '../core/library-audit';
 
 declare const Zotero: any;
 
@@ -281,6 +283,28 @@ const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'audit_library',
+    description:
+      'Read one page of a specified Zotero collection and audit the active model for stored truncation, low PDF page coverage, ' +
+      'recorded multiple-main abstentions and invalid PDF attachment references. Direct members only by default. ' +
+      'Pass nextCursor as cursor while hasMore is true, even if items is empty. Findings and evidence gaps describe stored records. ' +
+      'This tool only reads metadata; it does not verify PDF file contents, update or rebuild the index.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        library_key: { type: 'string', description: "'user' or 'group:<groupID>'" },
+        collection_key: { type: 'string', description: '8-character key of the Zotero collection to audit' },
+        include_subcollections: { type: 'boolean', default: false },
+        page_size: { type: 'integer', minimum: 1, maximum: AUDIT_MAX_PAGE_SIZE, default: AUDIT_DEFAULT_PAGE_SIZE },
+        cursor: { type: 'string', description: 'nextCursor from a previous page in the same scope' },
+        include_not_checked: { type: 'boolean', default: false },
+      },
+      required: ['library_key', 'collection_key'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'restore_ocr_backup',
     description:
       'Preview or execute on-demand restore from sibling OCR Backup HTML (v1) attachments in Full mode. ' +
@@ -358,6 +382,8 @@ async function callTool(id: any, params: any): Promise<EndpointResponse> {
       payload = await runIndexItemTool(args);
     } else if (name === 'get_item_index_status') {
       payload = await runGetItemIndexStatusTool(args);
+    } else if (name === 'audit_library') {
+      payload = await runAuditLibraryTool(args);
     } else if (name === 'restore_ocr_backup') {
       payload = await runRestoreOcrBackupTool(args);
     } else {

@@ -10,6 +10,7 @@
  */
 
 import { vectorStoreSQLite } from './vector-store-sqlite';
+import type { AuditIndexPage, AuditIndexPageRequest } from './library-audit';
 
 // Re-export types from SQLite store
 export type { PaperEmbedding, VectorStoreStats, ItemIndexStatus, IndexedTextMatch, StartupFingerprint } from './vector-store-sqlite';
@@ -44,6 +45,7 @@ export interface IVectorStore {
   getIndexedPdfAttachmentKey(libraryKey: string, itemKey: string, modelId?: string): Promise<string | undefined>;
   getIndexStatusByIdentity(identities: Array<{libraryKey: string; itemKey: string}>, options?: { strict?: boolean }): Promise<Map<string, import('./vector-store-sqlite').ItemIndexStatus>>;
   getItemIndexSources(libraryKey: string, itemKey: string, modelId?: string): Promise<{ sources: string[]; pdfAttachmentKey?: string }>;
+  readCollectionAuditPage(request: AuditIndexPageRequest): Promise<AuditIndexPage>;
   getByLibraryKey(libraryKey: string): Promise<import('./vector-store-sqlite').PaperEmbedding[]>;
 
   // Legacy id-keyed methods (deprecated, kept until call sites migrate)
