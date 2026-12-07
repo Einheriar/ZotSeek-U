@@ -16,6 +16,7 @@ import {
   isAllowedOrigin,
 } from './http-tools';
 import { normalizeOcrBackupCreateRequest, OcrBackupCreateError } from '../core/ocr-backup-create';
+import { CLOUD_DISCLOSURE_MESSAGE, isCloudDisclosureRequired } from '../core/cloud-disclosure-error';
 import { IndexJobRequestError, normalizeIndexJobRequest, type IndexJobQueue } from '../core/index-job-queue';
 import { ModelIndexCleanupError, parseModelIndexCleanupRequest, type ModelIndexCleanup } from '../core/model-index-cleanup';
 import { getZotero } from '../utils/zotero-helper';
@@ -92,6 +93,9 @@ export async function handleSearchRequest(requestData: any): Promise<EndpointRes
     });
     return json(200, payload);
   } catch (e: any) {
+    if (isCloudDisclosureRequired(e)) {
+      return json(403, { code: e.code, error: CLOUD_DISCLOSURE_MESSAGE });
+    }
     return json(400, { error: e?.message || String(e) });
   }
 }

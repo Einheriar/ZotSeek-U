@@ -11,6 +11,7 @@ import { DEFAULT_MODEL_ID, getActiveModel, getModel, ModelConfig, modelBasePath,
 import { findModelLocation, ensureModelsResourceSubstitution } from './model-download';
 import { ServerEmbeddingClient } from './server-embedding-client';
 import { CloudEmbeddingClient } from './cloud-embedding-client';
+import { CloudDisclosureRequiredError } from './cloud-disclosure-error';
 import { commitModelConfiguration } from './model-index-guard';
 import { cloudCredentialStore, getCloudCredentialRevision } from './cloud-credential-store';
 import {
@@ -358,9 +359,7 @@ export class EmbeddingPipeline {
       );
     }
     if (!hasCurrentCloudConsent(cloudProvider, settings)) {
-      throw Object.assign(new Error('Confirm the current Cloud endpoint in ZotSeek settings.'), {
-        code: 'CLOUD_DISCLOSURE_REQUIRED',
-      });
+      throw new CloudDisclosureRequiredError();
     }
     if (!isCloudConnectionVerified(cloudProvider)) {
       throw new Error('Cloud connection is not verified. Test it in ZotSeek Settings before use.');
@@ -393,9 +392,7 @@ export class EmbeddingPipeline {
         || getActiveModel().id !== this.model.id
         || !hasCurrentCloudConsent(settings.provider, settings)
         || !isCloudConnectionVerified(settings.provider)) {
-      throw Object.assign(new Error('Confirm the current Cloud endpoint in ZotSeek settings.'), {
-        code: 'CLOUD_DISCLOSURE_REQUIRED',
-      });
+      throw new CloudDisclosureRequiredError();
     }
   }
 

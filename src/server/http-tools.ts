@@ -8,7 +8,8 @@
  * This module maps tool arguments and results to ZotSeek operations.
  */
 import { searchEngine, SearchResult } from '../core/search-engine';
-import { HybridSearchEngine, HybridSearchResult, SearchMode } from '../core/hybrid-search';
+import { HybridSearchEngine, HybridSearchResult, SearchMode, type HybridSearchOptions } from '../core/hybrid-search';
+import { CLOUD_DISCLOSURE_MESSAGE, CLOUD_DISCLOSURE_REQUIRED } from '../core/cloud-disclosure-error';
 import { getVectorStore } from '../core/storage-factory';
 import { getActiveModelId } from '../core/model-registry';
 import { AUDIT_DEFAULT_PAGE_SIZE, AUDIT_MAX_PAGE_SIZE, summarizeLibraryAudit } from '../core/library-audit';
@@ -837,11 +838,20 @@ export function applySearchResultFilter(
 }
 
 /** MCP has a fixed threshold; legacy arguments cannot override it or UI prefs. */
-export async function runMcpSearchTool(args: Omit<SearchToolArgs, 'min_similarity'>): Promise<{ results: ToolResultItem[] }> {
+export async function runMcpSearchTool(args: Omit<SearchToolArgs, 'min_similarity'>): Promise<SearchToolResult> {
   return runSearchTool({ ...args, min_similarity: 0 });
 }
 
-export async function runSearchTool(args: SearchToolArgs): Promise<{ results: ToolResultItem[] }> {
+type SearchToolResult = {
+  results: ToolResultItem[];
+  notice?: {
+    code: typeof CLOUD_DISCLOSURE_REQUIRED;
+    message: string;
+    fallback: 'keyword';
+  };
+};
+
+export async function runSearchTool(args: SearchToolArgs): Promise<SearchToolResult> {
   if (!args || typeof args.query !== 'string' || !args.query.trim()) {
     throw new Error('search: "query" is required and must be a non-empty string');
   }
@@ -866,7 +876,11 @@ export async function runSearchTool(args: SearchToolArgs): Promise<{ results: To
   const indexingMode = normalizeProductIndexingMode(
     Zotero.Prefs.get('zotseek.indexingMode', true)
   );
-  const options: any = { mode, finalTopK, returnAllChunks, minSimilarity, indexingMode };
+  let cloudDisclosureBlocked = false;
+  const options: HybridSearchOptions = {
+    mode, finalTopK, returnAllChunks, minSimilarity, indexingMode,
+    onCloudDisclosureFallback: () => { cloudDisclosureBlocked = true; },
+  };
   if (args.exclude_books !== undefined) options.excludeBooks = args.exclude_books;
   if (libraryId !== undefined) {
     options.libraryId = libraryId;
@@ -901,7 +915,15 @@ export async function runSearchTool(args: SearchToolArgs): Promise<{ results: To
   // metadata check as defence in depth, excluding tag because search results
   // deliberately do not expose a new public tags field.
   const mappedFilter = filter?.tag === undefined ? filter : { ...filter, tag: undefined };
-  return { results: applySearchResultFilter(mapped, mappedFilter) };
+  const payload: SearchToolResult = { results: applySearchResultFilter(mapped, mappedFilter) };
+  if (cloudDisclosureBlocked) {
+    payload.notice = {
+      code: CLOUD_DISCLOSURE_REQUIRED,
+      message: `Only keyword retrieval ran. ${CLOUD_DISCLOSURE_MESSAGE}`,
+      fallback: 'keyword',
+    };
+  }
+  return payload;
 }
 
 export async function runFindSimilarTool(args: FindSimilarToolArgs): Promise<{ results: ToolResultItem[] }> {

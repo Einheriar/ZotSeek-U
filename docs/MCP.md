@@ -82,6 +82,17 @@ The short `search` and `get_item` descriptions state when to use each tool, impo
 - `exclude_books` accepts a boolean. `true` excludes Zotero `book` and `bookSection` items, including hits from their child notes, before candidate limits in all search modes and both granularities. `false` allows both types. Omit it to follow the ZotSeek setting for whole books and keep book sections eligible. Keyword search can find Zotero metadata for eligible items. Semantic and indexed-text matches depend on existing index coverage. Each search uses the current index and shared BM25 corpus statistics.
 - `filter` inspects the normal bounded ranked candidate pool, then `max_results` is applied, as detailed below. It does not expose candidate-depth control, semantic threshold, lexical-bonus coefficient or RRF-weight parameters.
 
+### Cloud approval during search
+
+If Cloud endpoint approval blocks semantic retrieval, `search` reports the following for MCP and REST:
+
+| Retrieval executed | MCP tool result | REST `GET /zotseek/search` |
+| --- | --- | --- |
+| A semantic-only request or a hybrid passage policy that runs only semantics | `isError: true` with `{ "code": "CLOUD_DISCLOSURE_REQUIRED", "error": "Confirm the current Cloud endpoint in ZotSeek settings." }` in the text payload | HTTP 403 with the same JSON error |
+| Hybrid with a keyword channel | A successful tool result containing `results` and a top-level `notice` with `code: "CLOUD_DISCLOSURE_REQUIRED"`, `fallback: "keyword"`, and a message | HTTP 200 with the same JSON notice and results |
+
+Hybrid includes the notice even when keyword retrieval returns zero matches. Explicit keyword search and hybrid identity navigation can complete without calling Cloud embeddings. A completed search with zero matches returns `{ "results": [] }`.
+
 ### `index_item`
 
 `index_item` synchronously invokes the existing single-item reconciliation path and returns when that operation finishes. It accepts one parent bibliographic item identified by `library_key + item_key`; it does not use Zotero's current UI selection. The default `force:false` checks normal Metadata/Notes freshness and can return `unchanged`. `force:true` re-extracts the item's current indexing mode. An active indexing operation returns `busy` without being queued.

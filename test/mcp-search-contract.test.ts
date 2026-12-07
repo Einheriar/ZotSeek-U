@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installZoteroStub } from './helpers/zotero-stub';
+import { CloudDisclosureRequiredError } from '../src/core/cloud-disclosure-error';
 import { HybridSearchEngine } from '../src/core/hybrid-search';
+import { searchEngine } from '../src/core/search-engine';
 import { handleMcpRequest, ZotSeekMCPEndpoint } from '../src/server/mcp-endpoint';
 import { handleLibraryMapRequest, handleSearchRequest } from '../src/server/rest-endpoints';
 import { API_DOCUMENTATION_PATH, ZotSeekApiDocumentationEndpoint } from '../src/server/api-documentation';
@@ -93,6 +95,93 @@ test('initialize exposes soft workflow instructions while tools retain concise s
   assert.ok(item.description.length < 900);
   const libraryMap = response.result.tools.find((t: any) => t.name === 'get_library_map');
   assert.match(libraryMap.description, /complete live collection tree/);
+});
+
+test('MCP and REST distinguish blocked Cloud semantics from completed searches with zero hits', async () => {
+  const z = installZoteroStub({ 'zotseek.indexingMode': 'notes' });
+  const paper = {
+    id: 1, key: 'ABCDEFGH', libraryID: 1, itemType: 'journalArticle',
+    getField: (field: string) => field === 'title' ? 'A fixture paper' : '',
+    getCreators: () => [],
+    isRegularItem: () => true,
+  };
+  z.Libraries.userLibraryID = 1;
+  z.Items.get = () => paper;
+  z.Items.getAsync = async () => [paper];
+  z.Search = class {
+    addCondition() {}
+    async search() { return []; }
+  };
+  const original = {
+    isReady: searchEngine.isReady, search: searchEngine.search,
+    searchPartitionsWithScores: searchEngine.searchPartitionsWithScores, searchIndexedText: searchEngine.searchIndexedText,
+  };
+  const matchingQuery = 'feline spindle marker';
+  let blocked = true;
+  let semanticCalls = 0;
+  const runSemantic = () => {
+    semanticCalls++;
+    if (blocked) throw new CloudDisclosureRequiredError();
+  };
+  searchEngine.isReady = () => true;
+  searchEngine.search = async () => { runSemantic(); return []; };
+  searchEngine.searchPartitionsWithScores = async () => {
+    runSemantic();
+    return { resultsByPartition: new Map(), scoresByPartition: new Map() };
+  };
+  searchEngine.searchIndexedText = async query => query === matchingQuery ? [{
+    itemPk: 1, itemId: paper.id, itemKey: paper.key, libraryKey: 'user', chunkIndex: 0, score: 1, rawScore: 2,
+    chunkText: matchingQuery, textSource: 'summary',
+  }] : [];
+
+  async function search(mode: 'semantic' | 'hybrid' | 'keyword', query: string, granularity = 'papers') {
+    const mcp = (await rpc('tools/call', { name: 'search', arguments: { mode, query, granularity } })).result;
+    const [status, , restBody] = await handleSearchRequest({
+      headers: {}, searchParams: new URLSearchParams({ mode, q: query, granularity }),
+    });
+    const body = JSON.parse(mcp.content[0].text);
+    assert.deepEqual(body, JSON.parse(restBody));
+    return { body, status, isError: mcp.isError === true };
+  }
+
+  try {
+    const semantic = await search('semantic', matchingQuery);
+    assert.equal(semantic.status, 403);
+    assert.equal(semantic.isError, true);
+    assert.equal(semantic.body.code, 'CLOUD_DISCLOSURE_REQUIRED');
+    assert.equal('results' in semantic.body, false);
+
+    const hybrid = await search('hybrid', matchingQuery);
+    assert.equal(hybrid.status, 200);
+    assert.equal(hybrid.isError, false);
+    assert.equal(hybrid.body.results[0].itemKey, paper.key);
+    assert.equal(hybrid.body.results[0].source, 'keyword');
+    assert.equal(hybrid.body.results[0].semanticScore, null);
+    assert.equal(hybrid.body.notice.code, 'CLOUD_DISCLOSURE_REQUIRED');
+    assert.equal(hybrid.body.notice.fallback, 'keyword');
+
+    const emptyHybrid = await search('hybrid', 'unmatched concept');
+    assert.deepEqual(emptyHybrid.body, { results: [], notice: hybrid.body.notice });
+    const beforeKeyword = semanticCalls;
+    const keyword = await search('keyword', matchingQuery);
+    assert.equal(keyword.body.results[0].itemKey, paper.key);
+    assert.equal('notice' in keyword.body, false);
+    assert.equal(semanticCalls, beforeKeyword);
+
+    z.prefs.set('zotseek.indexingMode', 'full');
+    const fullPassages = await search('hybrid', 'unmatched concept', 'passages');
+    assert.deepEqual(fullPassages.body, { results: [], notice: hybrid.body.notice });
+    z.prefs.set('zotseek.indexingMode', 'abstract');
+    const semanticPassages = await search('hybrid', 'unmatched concept', 'passages');
+    assert.deepEqual(semanticPassages, semantic);
+
+    blocked = false;
+    for (const mode of ['semantic', 'hybrid', 'keyword'] as const) {
+      assert.deepEqual(await search(mode, 'unmatched concept'), { body: { results: [] }, status: 200, isError: false });
+    }
+  } finally {
+    Object.assign(searchEngine, original);
+  }
 });
 
 test('MCP discovers the bundled reference and only reads that resource URI', async () => {

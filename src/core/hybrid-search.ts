@@ -38,6 +38,7 @@ import {
 } from './search-policy';
 import { DEFAULT_INDEXING_MODE } from '../utils/indexing-mode';
 import { trackSearch } from './search-activity';
+import { isCloudDisclosureRequired } from './cloud-disclosure-error';
 
 declare const Zotero: any;
 
@@ -120,6 +121,8 @@ export interface HybridSearchOptions {
 
   // Search mode override
   mode?: 'hybrid' | 'semantic' | 'keyword';
+  /** HTTP searches surface the blocked semantic channel while retaining keyword matches. */
+  onCloudDisclosureFallback?: () => void;
 
   // Stable indexing mode used to choose the product-default hybrid policy.
   indexingMode?: ProductIndexingMode;
@@ -136,14 +139,14 @@ type ResolvedHybridSearchOptions = Required<Omit<
   HybridSearchOptions,
   'collectionId' | 'libraryId' | 'mode' | 'indexingMode' |
   'semanticTextSources' | 'keywordTextSources' | 'candidateFilter' |
-  'candidateFilterKey' | 'postFilter' | 'excludeBooks'
+  'candidateFilterKey' | 'postFilter' | 'excludeBooks' | 'onCloudDisclosureFallback'
 >> & HybridSearchOptions;
 
 const DEFAULT_OPTIONS: Required<Omit<
   HybridSearchOptions,
   'collectionId' | 'libraryId' | 'mode' | 'indexingMode' |
   'semanticTextSources' | 'keywordTextSources' | 'candidateFilter' |
-  'candidateFilterKey' | 'postFilter' | 'excludeBooks'
+  'candidateFilterKey' | 'postFilter' | 'excludeBooks' | 'onCloudDisclosureFallback'
 >> = {
   semanticTopK: 50,
   keywordTopK: 50,
@@ -948,6 +951,7 @@ export class HybridSearchEngine {
       };
     } catch (error) {
       if ((error as any)?.code === 'SERVER_MODEL_NOT_READY') throw error;
+      if (isCloudDisclosureRequired(error)) opts.onCloudDisclosureFallback?.();
       this.logger.error('Semantic search with score table failed:', error);
       return { results: [], scores: new Map() };
     }
@@ -974,7 +978,9 @@ export class HybridSearchEngine {
 
       return this.filterAndMapSemanticResults(results, opts);
     } catch (error) {
-      if ((error as any)?.code === 'SERVER_MODEL_NOT_READY') throw error;
+      // Some hybrid passage policies run only this channel, so there is no keyword fallback here.
+      if ((error as any)?.code === 'SERVER_MODEL_NOT_READY' ||
+          (opts.onCloudDisclosureFallback && isCloudDisclosureRequired(error))) throw error;
       this.logger.error('Semantic search failed:', error);
       return [];
     }
@@ -1008,6 +1014,7 @@ export class HybridSearchEngine {
       };
     } catch (error) {
       if ((error as any)?.code === 'SERVER_MODEL_NOT_READY') throw error;
+      if (isCloudDisclosureRequired(error)) opts.onCloudDisclosureFallback?.();
       this.logger.error('Partitioned semantic search with score tables failed:', error);
       return {
         resultsByPartition: new Map(partitions.map(partition => [partition.key, []])),

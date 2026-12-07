@@ -24,6 +24,7 @@ import {
   isAllowedOrigin,
 } from './http-tools';
 import { AUDIT_DEFAULT_PAGE_SIZE, AUDIT_MAX_PAGE_SIZE } from '../core/library-audit';
+import { CLOUD_DISCLOSURE_MESSAGE, isCloudDisclosureRequired } from '../core/cloud-disclosure-error';
 import { API_DOCUMENTATION_PATH, API_DOCUMENTATION_RESOURCE, readApiDocumentation } from './api-documentation';
 
 declare const Zotero: any;
@@ -394,6 +395,9 @@ async function callTool(id: any, params: any): Promise<EndpointResponse> {
   } catch (e: any) {
     // Tool execution errors are MCP tool results, not protocol errors,
     // so the agent can read the message and react.
+    if (name === 'search' && isCloudDisclosureRequired(e)) {
+      return ok(id, toolText({ code: e.code, error: CLOUD_DISCLOSURE_MESSAGE }, true));
+    }
     return ok(id, toolText({ error: e?.message || String(e) }, true));
   }
   const isMutationError =
