@@ -67,6 +67,8 @@ test('index alerts use the monitor work area and unstack when a window closes', 
       openDialog: () => fallback.window,
       addEventListener: (_event: string, listener: EventListener) => mainClose.add(listener),
       removeEventListener: (_event: string, listener: EventListener) => mainClose.delete(listener),
+      matchMedia: () => ({ matches: reduceMotion }),
+      performance: { now: () => animationTime },
       setTimeout: (callback: () => void, delay: number) => {
         if (!delay) { callback(); return 0; }
         const id = ++lastTimer;
@@ -78,6 +80,8 @@ test('index alerts use the monitor work area and unstack when a window closes', 
     ProgressWindowSet: { remove: (win: unknown) => removed.push(win) },
     debug: () => undefined,
   };
+  let reduceMotion = true;
+  let animationTime = 0;
   let lastTimer = 0;
   const timers = new Map<number, () => void>();
   const shell = {
@@ -151,6 +155,38 @@ test('index alerts use the monitor work area and unstack when a window closes', 
   second.unload();
   assert.deepEqual(removed, [first.window, third.window, second.window]);
   assert.equal(mainClose.size, 0);
+
+  reduceMotion = false;
+  const bottom = makePopup(530);
+  const middle = makePopup(280);
+  const waiting = makePopup(270);
+  pending.push(bottom, middle, waiting);
+  for (const fixture of [bottom, middle, waiting]) {
+    const host = createIndexProgressHost();
+    (host.window as any).openDialog(URI, '', '');
+    fixture.load();
+  }
+  await Promise.resolve();
+  assert.equal(waiting.native.visibility, false);
+  const originalTop = middle.window.screenY;
+  bottom.unload();
+  assert.equal(middle.window.screenY, originalTop);
+  assert.equal(waiting.native.visibility, false);
+  const runFrame = (time: number) => {
+    animationTime = time;
+    const [id, callback] = timers.entries().next().value!;
+    timers.delete(id);
+    callback();
+  };
+  runFrame(75);
+  assert.ok(middle.window.screenY > originalTop && middle.window.screenY < 692);
+  assert.equal(waiting.native.visibility, false, 'the queued window stays hidden until the slide ends');
+  runFrame(155);
+  assert.equal(middle.window.screenY, 692);
+  assert.equal(waiting.native.visibility, true);
+  assert.equal(waiting.window.screenY + waiting.window.outerHeight + 12, middle.window.screenY);
+  waiting.unload();
+  middle.unload();
 
   shell.createTopLevelWindow = () => { throw Error('App shell failed'); };
   const fallbackHost = createIndexProgressHost();

@@ -13,6 +13,8 @@ const RIGHT_MARGIN = 24;
 const BOTTOM_MARGIN = 28;
 const WINDOW_GAP = 12;
 const MINIMUM_INDEX_ALERT_WIDTH = 320;
+const REFLOW_DURATION_MS = 150;
+const REFLOW_FRAME_MS = 16;
 
 type WorkArea = { left: number; top: number; width: number; height: number };
 type ProgressChromeWindow = Window & { sizeToContent(): void };
@@ -24,8 +26,10 @@ type DesktopPopup = {
   setVisible: (visible: boolean) => void;
   close: () => void;
   ready: boolean;
+  readonly visible: boolean;
 };
 const desktopPopups = new Set<DesktopPopup>();
+const reflowAnimations = new Map<string, () => void>();
 
 function getWorkArea(screen: Screen & { availLeft?: number; availTop?: number }): WorkArea {
   return {
@@ -36,7 +40,10 @@ function getWorkArea(screen: Screen & { availLeft?: number; availTop?: number })
   };
 }
 
-function placePopups(area: WorkArea): void {
+function placePopups(area: WorkArea, animateAfterClose?: Window): void {
+  const screen = `${area.left},${area.top}`;
+  reflowAnimations.get(screen)?.();
+  reflowAnimations.delete(screen);
   const popups = [...desktopPopups].filter(popup => !popup.window.closed &&
     popup.workArea.left === area.left && popup.workArea.top === area.top);
   let bottom = area.top + area.height - BOTTOM_MARGIN;
@@ -54,6 +61,34 @@ function placePopups(area: WorkArea): void {
   for (const popup of popups) {
     if (!positions.has(popup)) popup.setVisible(false);
   }
+  if (animateAfterClose && !animateAfterClose.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const shown = [...positions].filter(([popup]) => popup.visible);
+    const paths = shown.map(([popup, target]) => ({ popup, ...target, start: popup.window.screenY }));
+    // The same easing is used for every window. Disjoint start and end stacks
+    // stay disjoint throughout the slide. An arriving window waits off-screen.
+    const canSlide = paths.every(({ popup, left, top, start }, index) => left === popup.window.screenX &&
+      top >= start && (index === 0 || start + popup.window.outerHeight <= paths[index - 1].start));
+    if (canSlide && paths.some(({ top, start }) => top > start)) {
+      const started = animateAfterClose.performance.now();
+      let frame: number;
+      const step = () => {
+        const fraction = Math.min(1, (animateAfterClose.performance.now() - started) / REFLOW_DURATION_MS);
+        if (fraction >= 1) {
+          placePopups(area);
+          return;
+        }
+        const eased = 1 - (1 - fraction) ** 3;
+        for (const { popup, left, top, start } of paths) {
+          const y = Math.round(start + (top - start) * eased);
+          if (!popup.window.closed && y !== popup.window.screenY) popup.moveTo(left, y);
+        }
+        frame = animateAfterClose.setTimeout(step, REFLOW_FRAME_MS);
+      };
+      frame = animateAfterClose.setTimeout(step, REFLOW_FRAME_MS);
+      reflowAnimations.set(screen, () => animateAfterClose.clearTimeout(frame));
+      return;
+    }
+  }
   // Move up from the top and down from the bottom, leaving room for each move.
   for (const [popup, { left, top }] of [...positions].reverse()) {
     if (top < popup.window.screenY) popup.moveTo(left, top);
@@ -65,6 +100,8 @@ function placePopups(area: WorkArea): void {
 }
 
 export function closeDesktopNotifications(): void {
+  for (const cancel of reflowAnimations.values()) cancel();
+  reflowAnimations.clear();
   const popups = [...desktopPopups];
   desktopPopups.clear();
   for (const popup of popups) popup.close();
@@ -140,6 +177,7 @@ export function createIndexProgressHost() {
         // Register before load so simultaneous creates keep their call order.
         popup = {
           window: win, workArea: area, moveTo: win.moveTo.bind(win), ready: false,
+          get visible() { return visible; },
           close: () => close(),
           setVisible(next) {
             if (next === visible) return;
@@ -159,6 +197,7 @@ export function createIndexProgressHost() {
         cleanup = undefined;
         pauseTimer();
         remaining = undefined;
+        const wasVisible = visible;
         visible = false;
         // A direct OS close bypasses ProgressWindow.close().
         zotero.ProgressWindowSet?.remove?.(win);
@@ -166,7 +205,7 @@ export function createIndexProgressHost() {
         if (popup) {
           desktopPopups.delete(popup);
           popup = undefined;
-          placePopups(area);
+          placePopups(area, wasVisible && !main.closed ? main : undefined);
         }
       };
       initialized = new Promise<void>(resolve => {
