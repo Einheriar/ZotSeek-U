@@ -16,8 +16,10 @@ import {
   ZotSeekItemEndpoint,
   ZotSeekLibraryMapEndpoint,
   ZotSeekIndexItemEndpoint,
+  ZotSeekIndexJobsEndpoint,
   ZotSeekItemIndexStatusEndpoint,
   ZotSeekRestoreOcrBackupEndpoint,
+  ZotSeekCreateOcrBackupEndpoint,
   REST_PATHS,
 } from './rest-endpoints';
 import { ZotSeekOpenEndpoint, OPEN_PATH } from './open-endpoint';
@@ -39,8 +41,10 @@ const ALL_PATHS = [
   REST_PATHS.item,
   REST_PATHS.libraryMap,
   REST_PATHS.indexItem,
+  REST_PATHS.indexJobs,
   REST_PATHS.itemIndexStatus,
   REST_PATHS.restoreOcrBackup,
+  REST_PATHS.createOcrBackup,
   OPEN_PATH,
 ];
 
@@ -57,10 +61,13 @@ export function registerEndpoints(): void {
   Zotero.Server.Endpoints[REST_PATHS.item] = ZotSeekItemEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.libraryMap] = ZotSeekLibraryMapEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.indexItem] = ZotSeekIndexItemEndpoint;
+  Zotero.Server.Endpoints[REST_PATHS.indexJobs] = ZotSeekIndexJobsEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.itemIndexStatus] = ZotSeekItemIndexStatusEndpoint;
   Zotero.Server.Endpoints[REST_PATHS.restoreOcrBackup] = ZotSeekRestoreOcrBackupEndpoint;
+  Zotero.Server.Endpoints[REST_PATHS.createOcrBackup] = ZotSeekCreateOcrBackupEndpoint;
   Zotero.Server.Endpoints[OPEN_PATH] = ZotSeekOpenEndpoint;
   registered = true;
+  Zotero.ZotSeek?.indexJobs?.setEnabled(true);
   const port = Zotero.Server?.port;
   if (port) {
     logger.info(`Local endpoints registered on http://127.0.0.1:${port} (MCP: ${MCP_PATH})`);
@@ -74,6 +81,7 @@ export function registerEndpoints(): void {
 }
 
 export function unregisterEndpoints(): void {
+  Zotero.ZotSeek?.indexJobs?.setEnabled(false);
   if (!registered) return;
   for (const path of ALL_PATHS) {
     try {

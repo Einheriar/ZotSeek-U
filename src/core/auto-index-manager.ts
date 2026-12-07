@@ -56,6 +56,7 @@ import {
 } from './index-freshness';
 
 import type { IndexActivityItem, IndexItemAttempt } from './index-activity';
+import type { IndexJobOutcome, IndexJobProgress, IndexJobReason } from './index-job-queue';
 
 declare const Zotero: any;
 
@@ -71,9 +72,26 @@ export type IndexCallbackResult = {
   paused: boolean;
   attempts?: Map<number, IndexItemAttempt>;
   interrupted?: boolean;
+  error?: unknown;
 };
 
-type IndexCallback = (items: any[], captureActivity?: boolean) => Promise<number[] | IndexCallbackResult>;
+export type IndexCommitObserver = (itemId: number) => Promise<void>;
+type IndexCallback = (items: any[], captureActivity?: boolean, onCommit?: IndexCommitObserver) => Promise<number[] | IndexCallbackResult>;
+
+export interface BatchIndexProgress {
+  progress: IndexJobProgress;
+  skipReason(item: any): IndexJobReason | undefined;
+}
+
+function indexJobFailure(attempt?: IndexItemAttempt): IndexJobReason {
+  switch (attempt?.reason) {
+    case 'no-text': return { code: 'extraction_failed', message: 'No replacement text could be indexed.' };
+    case 'embedding': return { code: 'embedding_failed', message: 'The replacement embeddings were incomplete.' };
+    case 'storage': return { code: 'storage_failed', message: 'The index update could not be saved.' };
+    case 'preserved': return { code: 'existing_index_preserved', message: 'The existing index could not be safely updated.' };
+    default: return { code: 'item_index_failed', message: 'The item index could not be updated.' };
+  }
+}
 type ItemProvider = () => Promise<any[]>;
 type CompletionCallback = (result: StartupCheckResult) => void | Promise<void>;
 type StartupConfigChangeCallback = (
@@ -142,6 +160,7 @@ export type ScopedReconciliationOptions = {
   /** The caller filtered out legacy and unknown strategy records in this explicit scope. */
   strategyScopeChecked?: boolean;
   captureActivity?: boolean;
+  batch?: BatchIndexProgress;
   /** Admit the holder of the currently active explicit-operation lease. */
   operationToken?: symbol;
 };
@@ -359,6 +378,7 @@ export class AutoIndexManager {
       paused: callbackResult?.paused === true,
       attempts: callbackResult?.attempts,
       interrupted: callbackResult?.interrupted,
+      error: callbackResult?.error,
     };
   }
 
@@ -824,6 +844,7 @@ export class AutoIndexManager {
 
     this.checking = true;
     const result = this.emptyResult();
+    const batch = options.batch;
     if (options.captureActivity && allowWrites) result.activity = [];
     const record = (item: any, outcome: IndexItemAttempt) => {
       if (!result.activity) return;
@@ -837,17 +858,24 @@ export class AutoIndexManager {
     const configFingerprint = serializeIndexConfigFingerprint(configSnapshot);
     const modelId = getActiveModelId();
     const exclusionPolicy = readIndexExclusionPolicy(Zotero);
-    const storedMode = typeof this.vectorStore.getMetadata === 'function'
-      ? normalizeStoredIndexingMode(await this.vectorStore.getMetadata('indexingMode'))
-      : undefined;
-    const storedModeChanged = storedMode !== undefined && storedMode !== mode;
     const snapshots = new Map<number, ReconciliationSnapshot>();
+    const report = (item: any, outcome: IndexJobOutcome, reason?: IndexJobReason) =>
+      batch?.progress.record({ itemKey: item.key, outcome, ...(reason ? { reason } : {}) });
 
     try {
+      const storedMode = typeof this.vectorStore.getMetadata === 'function'
+        ? normalizeStoredIndexingMode(await this.vectorStore.getMetadata('indexingMode'))
+        : undefined;
+      const storedModeChanged = storedMode !== undefined && storedMode !== mode;
       const seen = new Set<string>();
       const scopedItems: any[] = [];
       const items: any[] = [];
       for (const item of suppliedItems) {
+        const skipped = batch?.skipReason(item);
+        if (skipped) {
+          report(item, 'skipped', skipped);
+          continue;
+        }
         if (!this.isScopedParent(item)) continue;
         const identity = identityFromItem(item);
         if (!identity) continue;
@@ -870,19 +898,26 @@ export class AutoIndexManager {
         if (excludedBooks) result.excludedBooks = excludedBooks;
       }
 
-      const indexedIdentities = await this.vectorStore.getIndexedIdentities(modelId);
-      const indexed = new Set(indexedIdentities.map((identity: any) =>
-        freshnessIdentityKey(identity)));
-      const scopedIndexedIdentities = items
+      // The REST job checks coverage for its explicit keys. Desktop maintenance
+      // still needs the partition-wide identities for missing/excluded cleanup.
+      const indexedIdentities = batch ? [] : await this.vectorStore.getIndexedIdentities(modelId);
+      const indexed = new Set(indexedIdentities.map((identity: any) => freshnessIdentityKey(identity)));
+      const scopedIdentities = items
         .map(item => identityFromItem(item))
-        .filter((identity): identity is { libraryKey: string; itemKey: string } =>
-          !!identity && indexed.has(freshnessIdentityKey(identity)));
-      const indexStatus = typeof this.vectorStore.getIndexStatusByIdentity === 'function'
-        ? await this.vectorStore.getIndexStatusByIdentity(scopedIndexedIdentities)
-        : new Map<string, { wasTruncated: boolean }>();
+        .filter((identity): identity is { libraryKey: string; itemKey: string } => !!identity);
+      const indexStatus = batch
+        ? await this.vectorStore.getIndexStatusByIdentity(scopedIdentities, { strict: true })
+        : typeof this.vectorStore.getIndexStatusByIdentity === 'function'
+          ? await this.vectorStore.getIndexStatusByIdentity(scopedIdentities.filter(identity => indexed.has(freshnessIdentityKey(identity))))
+          : new Map<string, { wasTruncated: boolean }>();
+      if (batch) {
+        for (const identity of scopedIdentities) {
+          if (indexStatus.has(`${identity.libraryKey}|${identity.itemKey}`)) indexed.add(freshnessIdentityKey(identity));
+        }
+      }
       let excludedOutdated = 0;
 
-      if (allowWrites && !strategyUpdate && (options.purgeMissingScope || excludedItems.length > 0)) {
+      if (!batch && allowWrites && !strategyUpdate && (options.purgeMissingScope || excludedItems.length > 0)) {
         // Missing Zotero identities and exclusion rules are global across
         // embedding models, so inspect every partition before deleting.
         const allIndexedIdentities = await this.getAllIndexedIdentities(
@@ -919,6 +954,7 @@ export class AutoIndexManager {
       const noteItems: any[] = [];
 
       for (let index = 0; index < items.length; index++) {
+        batch?.progress.checkpoint();
         const item = items[index];
         const identity = identityFromItem(item)!;
         const identityKey = `${identity.libraryKey}\u0000${identity.itemKey}`;
@@ -983,6 +1019,7 @@ export class AutoIndexManager {
           if (persistFreshness && storedFingerprint &&
               (configFingerprintNeedsUpgrade ||
                isModifiedAfterVerification(item.dateModified, storedFingerprint.checkedAt))) {
+            batch?.progress.checkpoint();
             try {
               await this.vectorStore.setStartupFingerprint({
                 ...storedFingerprint,
@@ -995,6 +1032,7 @@ export class AutoIndexManager {
               indexFreshnessTracker.markDirty(identity);
               result.failed++;
               record(item, { reason: 'storage' });
+              report(item, 'failed', indexJobFailure({ reason: 'storage' }));
               this.logger.warn(
                 `Could not advance config fingerprint for ` +
                 `${identity.libraryKey}/${identity.itemKey}: ${error?.message || error}`,
@@ -1008,6 +1046,7 @@ export class AutoIndexManager {
             record(item, {});
           }
           else result.unchanged++;
+          report(item, 'unchanged');
         } else if (quickAssessment === 'config-changed' ||
                    quickAssessment === 'metadata-changed') {
           indexFreshnessTracker.markDirty(identity);
@@ -1017,6 +1056,7 @@ export class AutoIndexManager {
           snapshot.content = content;
           if (assessChangedNoteContent(storedFingerprint, content.noteContentFingerprint) === 'current') {
             if (persistFreshness) {
+              batch?.progress.checkpoint();
               const persisted = await this.persistFingerprintSafely(
                 item,
                 quick,
@@ -1027,6 +1067,7 @@ export class AutoIndexManager {
               if (!persisted) {
                 result.failed++;
                 record(item, { reason: 'storage' });
+                report(item, 'failed', indexJobFailure({ reason: 'storage' }));
                 continue;
               }
             }
@@ -1036,6 +1077,7 @@ export class AutoIndexManager {
               record(item, {});
             }
             else result.unchanged++;
+            report(item, 'unchanged');
           } else {
             indexFreshnessTracker.markDirty(identity);
             // A truncated Full index may have omitted PDF chunks. When Note
@@ -1063,6 +1105,7 @@ export class AutoIndexManager {
             else noteItems.push(item);
           } else {
             if (persistFreshness) {
+              batch?.progress.checkpoint();
               const persisted = await this.persistFingerprintSafely(
                 item,
                 quick,
@@ -1073,6 +1116,7 @@ export class AutoIndexManager {
               if (!persisted) {
                 result.failed++;
                 record(item, { reason: 'storage' });
+                report(item, 'failed', indexJobFailure({ reason: 'storage' }));
                 continue;
               }
             }
@@ -1082,6 +1126,7 @@ export class AutoIndexManager {
               record(item, {});
             }
             else result.unchanged++;
+            report(item, 'unchanged');
           }
         }
 
@@ -1094,6 +1139,7 @@ export class AutoIndexManager {
       if (!allowWrites) {
         result.outdated = excludedOutdated + fullItems.length + noteItems.length + result.failed;
       } else {
+        batch?.progress.checkpoint();
         const configurationChanged =
           getActiveModelId() !== modelId ||
           getIndexingMode(Zotero) !== mode ||
@@ -1114,41 +1160,62 @@ export class AutoIndexManager {
           this.logger.warn('Index configuration changed during freshness assessment; write callbacks skipped');
           return result;
         }
-        if (fullItems.length > 0 && fullIndexCallback) {
+        const newIDs = new Set(newItems.map(item => item.id));
+        const runPhase = async (phaseItems: any[], callback: IndexCallback, full: boolean) => {
+          const finalized = new Map<number, boolean>();
+          const phaseById = batch ? new Map(phaseItems.map(item => [item.id, item])) : undefined;
+          const onCommit: IndexCommitObserver | undefined = phaseById && (async id => {
+            const item = phaseById.get(id);
+            const verified = (await this.persistSuccessful([item], [id], configFingerprint, snapshots, mode, modelId)).has(id);
+            finalized.set(id, verified);
+            // The vectors are durable even when a concurrent change prevents
+            // verification of the new freshness fingerprint.
+            report(item, newIDs.has(id) ? 'indexed' : 'updated', verified ? undefined : {
+              code: 'freshness_unverified', message: 'Index data was saved, but freshness still needs verification.',
+            });
+          });
           let callbackResult: IndexCallbackResult = {
             successfulIds: [],
             paused: false,
           };
           try {
             callbackResult = this.normalizeIndexCallbackResult(
-              await fullIndexCallback(fullItems, options.captureActivity),
+              await callback(phaseItems, full ? options.captureActivity : undefined, onCommit),
             );
           } catch (error: any) {
-            this.logger.error(`Full-item reconciliation failed: ${error?.message || error}`);
+            if (batch) throw error;
+            this.logger.error(`${full ? 'Full-item' : 'Note'} reconciliation failed: ${error?.message || error}`);
           }
           const persisted = await this.persistSuccessful(
-            fullItems,
-            callbackResult.successfulIds,
+            phaseItems,
+            callbackResult.successfulIds.filter(id => !finalized.has(id)),
             configFingerprint,
             snapshots,
             mode,
             modelId,
           );
-          const newIDs = new Set(newItems.map(item => item.id));
-          for (const id of persisted) {
-            if (newIDs.has(id)) result.indexedNew++;
-            else result.rebuilt++;
-          }
-          result.failed += fullItems.length - persisted.size;
+          for (const [id, verified] of finalized) if (verified) persisted.add(id);
+          if (full) {
+            for (const id of persisted) {
+              if (newIDs.has(id)) result.indexedNew++;
+              else result.rebuilt++;
+            }
+          } else result.notesUpdated = persisted.size;
+          result.failed += phaseItems.length - persisted.size;
           if (callbackResult.interrupted) result.interrupted = true;
-          for (const item of fullItems) {
+          for (const item of phaseItems) {
             const attempted = callbackResult.attempts?.get(item.id);
             if (persisted.has(item.id)) record(item, attempted || {});
             else if ((!callbackResult.paused && !callbackResult.interrupted) || attempted) {
               record(item, { reason: attempted?.reason || 'other' });
+              if (!finalized.has(item.id)) report(item, 'failed', indexJobFailure(attempted));
             }
           }
-          if (callbackResult.paused) {
+          if (callbackResult.error !== undefined) throw callbackResult.error;
+          return callbackResult;
+        };
+        if (fullItems.length > 0 && fullIndexCallback) {
+          if ((await runPhase(fullItems, fullIndexCallback, true)).paused) {
             result.paused = true;
             // A paused full pass must not enter the Notes phase: the callback
             // may have stopped between items and the original scope must stay
@@ -1159,36 +1226,8 @@ export class AutoIndexManager {
           }
         }
         if (noteItems.length > 0 && noteIndexCallback) {
-          let callbackResult: IndexCallbackResult = {
-            successfulIds: [],
-            paused: false,
-          };
-          try {
-            callbackResult = this.normalizeIndexCallbackResult(
-              await noteIndexCallback(noteItems),
-            );
-          } catch (error: any) {
-            this.logger.error(`Note reconciliation failed: ${error?.message || error}`);
-          }
-          const persisted = await this.persistSuccessful(
-            noteItems,
-            callbackResult.successfulIds,
-            configFingerprint,
-            snapshots,
-            mode,
-            modelId,
-          );
-          result.notesUpdated = persisted.size;
-          result.failed += noteItems.length - persisted.size;
-          if (callbackResult.interrupted) result.interrupted = true;
-          for (const item of noteItems) {
-            const attempted = callbackResult.attempts?.get(item.id);
-            if (persisted.has(item.id)) record(item, attempted || {});
-            else if ((!callbackResult.paused && !callbackResult.interrupted) || attempted) {
-              record(item, { reason: attempted?.reason || 'other' });
-            }
-          }
-          if (callbackResult.paused) result.paused = true;
+          batch?.progress.checkpoint();
+          if ((await runPhase(noteItems, noteIndexCallback, false)).paused) result.paused = true;
         }
         result.outdated = result.failed;
       }
@@ -1202,6 +1241,7 @@ export class AutoIndexManager {
       return result;
     } catch (error: any) {
       this.logger.error(`Reconciliation failed: ${error?.message || error}`);
+      if (batch) throw error;
       result.skipped = true;
       return result;
     } finally {

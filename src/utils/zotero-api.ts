@@ -13,6 +13,8 @@ import {
 } from './pdf-attachment-selector';
 
 import {
+  defaultOcrBackupFilename,
+  defaultOcrBackupTitle,
   OcrBackupParseResult,
   hasOcrBackupHeadMarker,
   isHtmlAttachmentContentType,
@@ -22,6 +24,7 @@ import {
 
 declare const Zotero: any;
 declare const IOUtils: any;
+declare const PathUtils: any;
 
 export interface ZoteroItem {
   id: number;
@@ -1222,6 +1225,7 @@ export class ZoteroAPI {
   async getOcrBackupHtmlCandidates(
     parentItemId: number,
     targetPdfKey?: string,
+    includeUnreadableNamed = false,
   ): Promise<OcrBackupAttachmentCandidate[]> {
     const parent = this.getItem(parentItemId);
     if (!parent || typeof parent.getAttachments !== 'function') return [];
@@ -1235,21 +1239,29 @@ export class ZoteroAPI {
       }
       if (!isHtmlAttachmentContentType(attachment.attachmentContentType)) continue;
 
+      const title = String(attachment.getField?.('title') || '');
       const html = await this.readAttachmentUtf8(attachment);
-      if (html === null) continue;
-      if (!hasOcrBackupHeadMarker(html.slice(0, 16384))) continue;
-
-      const parse = await parseAndVerifyOcrBackupHtml(html);
+      let parse: OcrBackupParseResult;
+      if (html === null) {
+        // A missing file with the reserved name may be an unsynced backup.
+        if (!includeUnreadableNamed || !normalizedTarget ||
+            (title !== defaultOcrBackupTitle(normalizedTarget) &&
+             attachment.attachmentFilename !== defaultOcrBackupFilename(normalizedTarget))) continue;
+        parse = { ok: false, code: 'invalid_meta', message: 'The existing backup file is unavailable.' };
+      } else {
+        if (!hasOcrBackupHeadMarker(html.slice(0, 16384))) continue;
+        parse = await parseAndVerifyOcrBackupHtml(html);
+      }
       // Plain webpage snapshots that merely mention the meta key string in body
       // prose do not declare the <meta> tag and must not be counted as backups.
       if (!parse.ok && parse.code === 'not_ocr_backup') continue;
-      const title = String(attachment.getField?.('title') || '');
       if (normalizedTarget) {
         const metaPdfKey = parse.ok
           ? parse.meta.sourcePdfKey
           : parse.meta?.sourcePdfKey?.toUpperCase();
         const matchesMeta = metaPdfKey === normalizedTarget;
-        const matchesTitleFallback = !metaPdfKey && title.toUpperCase().includes(`[${normalizedTarget}]`);
+        const matchesTitleFallback = !metaPdfKey && (title.toUpperCase().includes(`[${normalizedTarget}]`) ||
+          (includeUnreadableNamed && attachment.attachmentFilename === defaultOcrBackupFilename(normalizedTarget)));
         if (!matchesMeta && !matchesTitleFallback) continue;
       }
 
@@ -1262,6 +1274,41 @@ export class ZoteroAPI {
     }
 
     return candidates;
+  }
+
+  async importOcrBackupHtml(parentId: number, pdfKey: string, html: string): Promise<ZoteroAttachment> {
+    const directory = await IOUtils.createUniqueDirectory(Zotero.getTempDirectory().path, 'zotseek-ocr');
+    const path = PathUtils.join(directory, defaultOcrBackupFilename(pdfKey));
+    try {
+      await IOUtils.writeUTF8(path, html);
+      const notifierQueue = new Zotero.Notifier.Queue();
+      const attachment = await Zotero.Attachments.importFromFile({
+        file: path, parentItemID: parentId, contentType: 'text/html',
+        charset: 'utf-8', title: defaultOcrBackupTitle(pdfKey), moveFile: true,
+        saveOptions: { notifierQueue },
+      });
+      // Zotero queues an unqualified parent modify for new attachments. Keep
+      // the UI notification but identify what changed in this isolated queue.
+      Zotero.Notifier.queue('modify', 'item', parentId, { changed: { childAttachments: true } }, notifierQueue);
+      await Zotero.Notifier.commit(notifierQueue);
+      return attachment;
+    } finally {
+      try {
+        // The directory was uniquely created by this call. Remove any staged copy after a failed import.
+        await IOUtils.remove(directory, { recursive: true, ignoreAbsent: true });
+      } catch {
+        Zotero.debug('[ZotSeek] Unable to remove a temporary OCR backup directory.');
+      }
+    }
+  }
+
+  async trashOcrBackupHtml(parentId: number, attachmentId: number, attachmentKey: string): Promise<void> {
+    const attachment = Zotero.Items.get(attachmentId);
+    if (attachment?.key !== attachmentKey || attachment.parentID !== parentId || attachment.deleted ||
+        !isHtmlAttachmentContentType(attachment.attachmentContentType)) {
+      throw new Error('The OCR backup attachment changed before cleanup.');
+    }
+    await Zotero.Items.trashTx([attachmentId]);
   }
 
   async readAttachmentUtf8(attachment: ZoteroAttachment): Promise<string | null> {
@@ -1357,9 +1404,8 @@ export class ZoteroAPI {
    * Restore Zotero's .zotero-ft-cache and fulltextItems accounting strictly via
    * Zotero's internal Fulltext APIs (never direct SQLite writes), then verify.
    *
-   * Installed Zotero signature (fulltext.js):
-   * - Zotero.Fulltext.setItemContent(libraryID, key, data, version)
-   * - Zotero.Fulltext.indexSyncedContent(itemID)
+   * The per-item processor was renamed from indexFromProcessorCache in
+   * Zotero 9 to indexSyncedContent in Zotero 10.
    */
   async writeFulltextCacheFromOcrBackup(
     attachment: ZoteroAttachment,
@@ -1367,8 +1413,9 @@ export class ZoteroAPI {
     totalPages: number,
     expectedSha256: string,
   ): Promise<{ ok: true } | { ok: false; reason: string }> {
-    if (typeof Zotero.Fulltext?.setItemContent !== 'function' ||
-        typeof Zotero.Fulltext?.indexSyncedContent !== 'function') {
+    const fulltext = Zotero.Fulltext;
+    const processContent = fulltext?.indexSyncedContent ?? fulltext?.indexFromProcessorCache;
+    if (typeof fulltext?.setItemContent !== 'function' || typeof processContent !== 'function') {
       return {
         ok: false,
         reason: 'Zotero.Fulltext cache writer APIs are unavailable in this runtime.',
@@ -1406,7 +1453,7 @@ export class ZoteroAPI {
           },
           nextVersion,
         );
-        await Zotero.Fulltext.indexSyncedContent(attachment.id);
+        await processContent.call(fulltext, attachment.id);
         return await this.readItemFulltextCacheState(attachment);
       };
 

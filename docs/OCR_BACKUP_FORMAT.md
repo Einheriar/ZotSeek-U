@@ -2,7 +2,7 @@
 
 This specification defines a durable, lossless, per-PDF **OCR Backup HTML** attachment format for external OCR workflows collaborating with ZotSeek-U (`pdf_text_source: "zotero-fulltext-cache"`).
 
-> **Scope:** ZotSeek-U does not modify source PDFs, does not bundle an OCR engine, and does not read OCR Backup HTML attachments during routine batch indexing, auto-sync, or full rebuilds. External tools produce and update these attachments via the Zotero local API. On-demand restore is supported both by external scripts and directly inside ZotSeek-U via `restore_ocr_backup` (MCP), `POST /zotseek/restore-ocr-backup` (REST), and `Zotero.ZotSeek.api.restoreOcrBackup()` (JavaScript API), all defaulting to `dry_run: true`.
+OCR is performed externally. ZotSeek-U can turn submitted page text into a validated backup attachment via `POST /zotseek/create-ocr-backup`. A separate, on-demand restore is available through `restore_ocr_backup` (MCP), `POST /zotseek/restore-ocr-backup` (REST), and `Zotero.ZotSeek.api.restoreOcrBackup()` (JavaScript API). Both operations default to preview. Routine batch indexing, auto-sync, and full rebuilds continue to read the PDF and other configured indexing sources. The original PDF bytes are preserved.
 
 ---
 
@@ -19,10 +19,9 @@ To avoid ambiguity across UI, documentation, and automation scripts:
 ### One-Way Data Flow
 
 ```text
-OCR page array pages[] (length = physical PDF pages)
-   ├──▶ 1. OCR Backup HTML attachment (durable source of truth, sibling of source PDF)
-   ├──▶ 2. Zotero full-text cache via local API PUT /fulltext using pages.join('\f')
-   └──▶ 3. ZotSeek search index via index_item(pdf_attachment_key, pdf_text_source="zotero-fulltext-cache")
+External OCR page array pages[] (length = physical PDF pages)
+   └──▶ POST /zotseek/create-ocr-backup → verified sibling OCR Backup HTML attachment
+          └──▶ POST /zotseek/restore-ocr-backup → source PDF full-text cache → ZotSeek index
 ```
 
 - **Never modify the original PDF.** Source PDF attachments remain untouched.
@@ -32,13 +31,13 @@ OCR page array pages[] (length = physical PDF pages)
 
 ## 2. Attachment Uniqueness, MIME Type, and Naming
 
-- **Uniqueness scope:** At most **one** OCR Backup HTML attachment per source PDF `attachmentKey` under the same parent item. If a parent item has multiple PDFs (e.g. main paper + supplement), each PDF may have its own independent backup HTML. Re-running OCR for the same PDF replaces the previous backup HTML (delete old attachment, upload new attachment).
+- **Uniqueness scope:** Keep one active OCR Backup HTML attachment per `libraryKey`, parent `itemKey`, and source PDF `attachmentKey`. Each PDF under a parent item may have its own backup. An explicit replacement saves and verifies the new HTML before moving the previous attachment to the Trash.
 - **MIME type:** `text/html` (standard imported child attachment under the same parent item as the source PDF).
 - **Default title:** `OCR Backup [<pdfKey>]`
 - **Default filename:** `OCR Backup [<pdfKey>].html` (where `<pdfKey>` is the 8-character Zotero attachment key of the source PDF, e.g. `H7NXLIGH`).
 - **Discovery and deduplication priority:**
   1. Authoritative check: parse `<head>` metadata for `<meta name="zotseek-ocr-backup-version" content="1">` and `<meta name="zotseek-source-pdf" content="<pdfKey>">`.
-  2. Fast pre-filter: filter child attachments by `contentType === "text/html"` whose title or filename contains `[<pdfKey>]` or starts with `OCR Backup [`, then inspect `<head>` metadata to confirm. This prevents matching unrelated web snapshots while still allowing renamed backup files to be recognized by metadata.
+  2. Inspect the metadata of readable HTML child attachments. A renamed backup can still be identified by its metadata. If an attachment with the reserved name is unreadable, resolve the conflict before saving another backup for that PDF.
 
 ---
 
@@ -148,17 +147,20 @@ When Zotero is running locally (`http://127.0.0.1:23119`), external tools should
 
 ### 5.1 Writing / Updating an OCR Backup HTML Attachment
 
-1. **Deduplicate:** Query child attachments of `<parentKey>` via the Zotero local API (`/api/users/0/items/<parentKey>/children`) to find any existing OCR Backup HTML matching `zotseek-source-pdf = <pdfKey>`. Because the Zotero local API does not support in-place file replacement for attachments, **delete the old backup attachment first** before creating the new one.
-2. **4-step official attachment upload:**
+Send the physical page array to [`POST /zotseek/create-ocr-backup`](MCP.md#create-an-ocr-backup) and pass `dryRun: false` to save. The endpoint creates and checks the stored HTML. To replace verified content, pass the old attachment key and `ftSha256` in `replaceBackup`. For source PDF cache and index updates, continue with the explicit restore in §5.3.
+
+An external client that generates v1 HTML itself can also use the attachment upload API. Identify any previous backup from the HTML metadata, and keep it until the new attachment has been registered and verified.
+
+1. **Attachment upload:**
    1. `POST /api/users/0/items` — create a `imported_file` attachment item (`parentItem: <parentKey>`, `contentType: "text/html"`, `title: "OCR Backup [<pdfKey>]"`, `filename: "OCR Backup [<pdfKey>].html"`).
    2. `POST /api/users/0/items/<newHtmlKey>/file` with header `If-None-Match: *` and `application/x-www-form-urlencoded` body (`md5`, `filename`, `filesize`, `mtime`) to request an `uploadKey`.
    3. Upload the file bytes using the returned upload endpoint and confirm HTTP `201`.
    4. Register the upload with `POST /api/users/0/items/<newHtmlKey>/file` (`upload=<uploadKey>`, `If-None-Match: *`) and confirm HTTP `204`, then verify the stored attachment file is readable.
-3. **Critical pitfalls to avoid:**
+2. **Upload details:**
    - **Never skip step 4 (upload registration):** without it, step 3 returns HTTP `201` but the file is never committed on disk (`path` stays empty).
    - **Use strict percent-encoding for filenames (`quote`, not `quote_plus`):** `quote_plus` encodes spaces as `+`, which Zotero writes literally into the disk filename (`OCR+Backup+...html`).
 
-### 5.2 Writing Derived Zotero Full-Text Cache & Indexing in ZotSeek
+### 5.2 Updating the Cache and Index Directly from an External Script
 
 1. **Write `.zotero-ft-cache` and `fulltextItems` safely:**
    - `PUT /api/users/0/items/<pdfKey>/fulltext` with JSON payload containing `content: pages.join('\f')`, `indexedPages: pages.length`, and `totalPages: pages.length`.
@@ -183,6 +185,8 @@ ZotSeek-U provides built-in on-demand restore with no external scripts required:
 - **MCP tool:** `restore_ocr_backup` (`dry_run: true` by default; supports `item_key` + optional `pdf_attachment_key`, `collection_key` + `include_subcollections`, or whole `library_key`)
 - **REST endpoint:** `POST http://127.0.0.1:23119/zotseek/restore-ocr-backup`
 - **JavaScript API:** `Zotero.ZotSeek.api.restoreOcrBackup(request)`
+
+The restore uses Zotero's native `Fulltext.setItemContent` with the host's per-item processor (`indexFromProcessorCache` in Zotero 9, `indexSyncedContent` in Zotero 10). It verifies the cache digest and page counts before updating the ZotSeek index.
 
 When using an external restore script instead (e.g. `restore_ocr_backups.py`, defaulting to `--dry-run` and requiring `--apply` to mutate), follow the same contract:
 

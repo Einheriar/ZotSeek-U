@@ -444,6 +444,19 @@ test('P1-01: writeFulltextCacheFromOcrBackup calls installed Zotero Fulltext sig
   assert.equal(calls[0].args[3], 1);
   assert.equal(calls[1].fn, 'indexSyncedContent');
   assert.deepEqual(calls[1].args, [77]);
+
+  const processContent = z.Fulltext.indexSyncedContent;
+  delete z.Fulltext.indexSyncedContent;
+  z.Fulltext.indexFromProcessorCache = async function (itemID: number) {
+    assert.equal(this, z.Fulltext);
+    calls.push({ fn: 'indexFromProcessorCache', args: [itemID] });
+    return processContent(itemID);
+  };
+  const revised = `Revised ${raw}`;
+  assert.deepEqual(await api.writeFulltextCacheFromOcrBackup(
+    { id: 77, key: 'PDFKEY01', libraryID: 1 } as any, revised, 3, await sha256Hex(revised),
+  ), { ok: true });
+  assert.deepEqual(calls[3], { fn: 'indexFromProcessorCache', args: [77] });
 });
 
 test('P1-02: revised OCR backup HTML and cache trigger re-indexing instead of false already_current', async () => {

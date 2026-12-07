@@ -908,6 +908,8 @@ and recomputes page coverage and truncation state from the resulting item.
 
 ### Incremental Indexing-Mode Transitions
 
+[REST batch index jobs](MCP.md#batch-index-jobs) apply the existing incremental checks, chunking rules, and writes to explicitly selected items in one library. Jobs skip excluded items and leave their existing records for normal maintenance. A change to the job's settings stops further writes, and committed items remain searchable.
+
 Every current-strategy mode starts from the same Metadata Summary: the title, the
 abstract only when `trim().length >= 50`, and trimmed/sorted Zotero tags except
 those whose trimmed text starts with `#`. Authors, years, journals and DOI are

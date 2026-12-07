@@ -45,7 +45,8 @@ import {
   isCanonicalIndexingMode,
   normalizeStoredIndexingMode,
 } from './utils/indexing-mode';
-import { autoIndexManager, IndexCallbackResult, type StartupCheckResult } from './core/auto-index-manager';
+import { autoIndexManager, IndexCallbackResult, type BatchIndexProgress, type IndexCommitObserver, type StartupCheckResult } from './core/auto-index-manager';
+import { IndexJobQueue, IndexJobRunError, type IndexJobProgress, type IndexJobRequest } from './core/index-job-queue';
 import { createIndexActivityID, saveIndexActivity, type IndexActivityKind, type IndexItemAttempt } from './core/index-activity';
 import { openIndexActivity } from './ui/index-activity';
 import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
@@ -57,6 +58,7 @@ import {
   OcrBackupRestoreTargetItem,
   runOcrBackupRestore,
 } from './core/ocr-backup-restore';
+import { OcrBackupCreateError, runOcrBackupCreate, type OcrBackupCreateRequest } from './core/ocr-backup-create';
 import {
   getCloudProvider,
   getCloudProviderLabel,
@@ -91,7 +93,7 @@ import {
   revealFileLocation,
   showServerModelConfigurationPromptIfNeeded,
 } from './ui/server-model-prompt';
-import { identityFromItem, libraryKeyFromLocalID, localItemIDFromIdentity } from './core/identity-resolver';
+import { identityFromItem, libraryKeyFromLocalID, localItemIDFromIdentity, localLibraryIDFromKey } from './core/identity-resolver';
 import {
   getActiveModel,
   getActiveModelId,
@@ -99,7 +101,7 @@ import {
   SERVER_SLOT_SELECTION_ID,
 } from './core/model-registry';
 import { initServerManager, shutdownServerManager } from './server/server-manager';
-import { registerModelsResourceSubstitution, verifyModelsResourceSubstitution } from './core/model-download';
+import { isModelOnDisk, registerModelsResourceSubstitution, verifyModelsResourceSubstitution } from './core/model-download';
 import { tokenizerService } from './core/tokenizer-service';
 import { shouldClearLegacyDefaultChunkPreference } from './core/model-input-policy';
 import {
@@ -162,6 +164,7 @@ import {
 
 interface IndexingExecutionOptions {
   headless?: boolean;
+  batch?: BatchIndexProgress;
   extractionContext?: ExtractionContext;
   updateChunkStrategy?: boolean;
   strategyScopeChecked?: boolean;
@@ -407,6 +410,16 @@ class ZotSeekPlugin {
   private briefItemMenuPopup: any = null;
   private briefItemMenuShowing: (() => void) | null = null;
 
+  /** Internal REST task registry. The public JS and MCP tool contracts stay synchronous. */
+  readonly indexJobs = new IndexJobQueue({
+    hasLibrary: libraryKey => localLibraryIDFromKey(libraryKey) !== null,
+    getConfig: () => this.getIndexJobConfiguration(),
+    createId: () => Services.uuid.generateUUID().toString().slice(1, -1),
+    tryAcquire: () => this.tryBeginIndexOperation(false),
+    release: token => this.endIndexOperation(token),
+    run: (request, token, progress) => this.runIndexJob(request, token, progress),
+  });
+
   // Hooks for bootstrap.js
   public hooks = {
     onStartup: () => this.onStartup(),
@@ -443,6 +456,93 @@ class ZotSeekPlugin {
   private endIndexOperation(token: symbol): void {
     this.indexOperationActive = false;
     autoIndexManager.endExplicitOperation(token);
+  }
+
+  private getIndexJobConfiguration(): string {
+    const Z = getZotero();
+    const model = getActiveModel();
+    return JSON.stringify([
+      getActiveModelSelectionId(), model.id, model.baseUrl, model.serverModelName,
+      autoIndexManager.getConfigFingerprint(getIndexingMode(Z)), readIndexExclusionPolicy(Z),
+      model.runtime === 'cloud' && [
+        hasCurrentCloudConsent(model.cloudProvider), isCloudConnectionVerified(model.cloudProvider),
+      ],
+    ]);
+  }
+
+  private isExplicitIndexModelOperational(): Promise<boolean> {
+    const model = getActiveModel();
+    return isModelOperationalForRestore({
+      baseOperational: this.ensureOperationalModel(false),
+      selectionId: getActiveModelSelectionId(),
+      runtime: model.runtime,
+      cloudProvider: model.cloudProvider ?? getCloudProvider(),
+      isCloudConfigured: () => isCloudModelConfigured(),
+      hasCloudConsent: provider => hasCurrentCloudConsent(provider),
+      isCloudVerified: provider => isCloudConnectionVerified(provider),
+      hasCloudApiKey: async provider => Boolean(await cloudCredentialStore.get(provider)),
+    });
+  }
+
+  private async runIndexJob(request: IndexJobRequest, token: symbol, progress: IndexJobProgress): Promise<void> {
+    const Z = getZotero();
+    const libraryId = localLibraryIDFromKey(request.libraryKey);
+    if (libraryId === null) throw new IndexJobRunError('failed', {
+      code: 'library_not_found', message: 'The library is no longer available in Zotero.',
+    });
+    const exclusionPolicy = readIndexExclusionPolicy(Z);
+    const model = getActiveModel();
+    const expectedModelId = model.id;
+    const expectedMode = getIndexingMode(Z);
+    const items: any[] = [];
+    const skipReason = (item: any) => {
+      if (!item?.isRegularItem?.() || item.deleted || item.inTrash || item.libraryID !== libraryId) {
+        return { code: 'item_not_found', message: 'No active parent item with that key exists in the requested library.' };
+      }
+      if (isItemExcludedFromIndex(item, exclusionPolicy)) {
+        return { code: 'excluded_from_index', message: 'The item is excluded by the current indexing policy.' };
+      }
+      if (!String(item.getField('title') || '').trim()) return { code: 'no_title', message: 'The item has no title.' };
+      return undefined;
+    };
+    for (const itemKey of request.itemKeys) {
+      progress.checkpoint();
+      const id = Z.Items.getIDFromLibraryAndKey(libraryId, itemKey);
+      const item = id ? await Z.Items.getAsync(id) : null;
+      const reason = skipReason(item);
+      if (reason) progress.record({ itemKey, outcome: 'skipped', reason });
+      else items.push(item);
+    }
+    if (items.length === 0) return;
+
+    if (!await this.isExplicitIndexModelOperational() || (!model.bundled && !await isModelOnDisk(model))) {
+      progress.checkpoint();
+      throw new IndexJobRunError('failed', { code: 'model_unavailable', message: 'The selected embedding model is not ready for indexing.' });
+    }
+    progress.checkpoint();
+    let committed = false;
+    const batch: BatchIndexProgress = { skipReason, progress: {
+      checkpoint: progress.checkpoint,
+      record: result => {
+        if (result.outcome === 'indexed' || result.outcome === 'updated') committed = true;
+        progress.record(result);
+      },
+    } };
+    try {
+      const result = await this.indexItems(items, undefined, false, token, { headless: true, batch, expectedModelId, expectedMode });
+      progress.checkpoint();
+      if (!result || result.skipped) throw new IndexJobRunError('failed', {
+        code: 'index_not_ready', message: 'Index storage or the current chunking strategy is not ready for updates.',
+      });
+    } finally {
+      if (committed) {
+        try {
+          await this.vectorStore?.prepareLexicalIndex();
+        } catch (error) {
+          this.logger.warn(`Could not prepare keyword search after an index job: ${error}`);
+        }
+      }
+    }
   }
 
   setInfo(info: PluginInfo): void {
@@ -2537,18 +2637,20 @@ class ZotSeekPlugin {
     const operationToken = reservedOperationToken ?? this.tryBeginIndexOperation(!executionOptions.headless);
     if (!operationToken) return null;
     const startedAt = new Date().toISOString();
+    const batch = executionOptions.batch;
     try {
       if (executionOptions.strategyScopeChecked) {
         if (getActiveModelId() !== executionOptions.expectedModelId ||
             getIndexingMode(getZotero()) !== executionOptions.expectedMode) return null;
       } else if (!await this.ensureChunkStrategyWritable(false)) return null;
       await this.ensureStoreReady();
+      batch?.progress.checkpoint();
       if (!this.vectorStore) return null;
       autoIndexManager.setVectorStore(this.vectorStore);
       const itemIdentities = scope ? [] : items
         .map(item => identityFromItem(item))
         .filter((identity): identity is { libraryKey: string; itemKey: string } => identity !== null);
-      const recoverableScope: BulkScope | undefined = scope || (itemIdentities.length > 0
+      const recoverableScope: BulkScope | undefined = batch ? undefined : scope || (itemIdentities.length > 0
         ? { type: 'items', items: itemIdentities }
         : undefined);
       if (shouldRecordBulkIndexScope(recoverableScope, items.length)) {
@@ -2565,17 +2667,18 @@ class ZotSeekPlugin {
           : false;
       const result = await autoIndexManager.reconcileItems(items, {
         purgeMissingScope,
-        fullIndexCallback: candidates => this.indexItemsCandidates(candidates, recoverableScope, {
+        fullIndexCallback: (candidates, _, onCommit) => this.indexItemsCandidates(candidates, recoverableScope, {
           ...executionOptions, reportInSummary: !executionOptions.headless,
-        }),
-        noteIndexCallback: candidates => this.indexNoteChangesSilent(candidates, executionOptions),
+        }, onCommit),
+        noteIndexCallback: (candidates, _, onCommit) => this.indexNoteChangesSilent(candidates, executionOptions, onCommit),
         forceFull,
         strategyScopeChecked: executionOptions.strategyScopeChecked,
         captureActivity: !executionOptions.headless,
+        batch,
         operationToken,
       });
       // The existing explicit update action includes refreshing its keyword index.
-      await this.vectorStore?.prepareLexicalIndex();
+      if (!batch) await this.vectorStore?.prepareLexicalIndex();
       if (recoverableScope) this.clearCompletedBulkScope(recoverableScope, result);
       if (!executionOptions.headless && !result.skipped) await this.reportIndexActivity(
         result, executionOptions.activityKind ?? 'update',
@@ -2658,7 +2761,9 @@ class ZotSeekPlugin {
     items: any[],
     scope?: BulkScope,
     executionOptions: IndexingExecutionOptions = {},
+    onCommit?: IndexCommitObserver,
   ): Promise<IndexCallbackResult> {
+    const job = executionOptions.batch;
     if (!this.ensureOperationalModel(!executionOptions.headless)) {
       executionOptions.onFailure?.('preflight');
       return { successfulIds: [], paused: false };
@@ -2742,6 +2847,11 @@ class ZotSeekPlugin {
       const itemsToIndex: any[] = [];
       let skippedExcluded = 0;
       for (const item of items) {
+        const skip = job?.skipReason(item);
+        if (skip) {
+          job?.progress.record({ itemKey: item.key, outcome: 'skipped', reason: skip });
+          continue;
+        }
         if (isItemExcludedFromIndex(item, exclusionPolicy)) {
           skippedExcluded++;
           continue;
@@ -2773,6 +2883,7 @@ class ZotSeekPlugin {
       this.logger.info(`Processing ${itemsToIndex.length} items in ${totalBatches} batches of ${CHECKPOINT_BATCH_SIZE}`);
 
       for (let batchStart = 0; batchStart < itemsToIndex.length; batchStart += CHECKPOINT_BATCH_SIZE) {
+        job?.progress.checkpoint();
         await progressWindow.waitIfPaused();
         if (progressWindow.isStopRequested()) {
           throw new Error('Paused by user');
@@ -2791,6 +2902,7 @@ class ZotSeekPlugin {
         this.logger.info(`Batch ${batchNumber}/${totalBatches}: Extracting ${batchItems.length} items`);
 
         const reportExtraction = (progress: { current: number; currentTitle: string }) => {
+          job?.progress.checkpoint();
           if (progressWindow.isStopRequested()) {
             throw new Error('Paused by user');
           }
@@ -2856,10 +2968,12 @@ class ZotSeekPlugin {
         let failedChunks = 0;
         let failedItems = new Set<string>();
         if (batchChunks.length > 0) {
+          job?.progress.checkpoint();
           if (!pipelineInitialized) {
             embeddingPipeline.reset();
             progressWindow.updateProgress(getString('indexing-loadingModel'), null);
             await embeddingPipeline.init();
+            job?.progress.checkpoint();
             if (embeddingPipeline.getModelId() !== indexingModelId) {
               throw new Error('Embedding model changed while the indexing batch was starting.');
             }
@@ -2870,6 +2984,7 @@ class ZotSeekPlugin {
           const embedded = await embedChunks(
             batchChunks,
             async (processed) => {
+              job?.progress.checkpoint();
               await progressWindow.waitIfPaused();
               if (progressWindow.isStopRequested()) {
                 throw new Error('Paused by user');
@@ -2913,6 +3028,7 @@ class ZotSeekPlugin {
         const batchEmbeddings: PaperEmbedding[] = [];
         const batchSuccessfulIds: number[] = [];
         for (const extracted of extractedBatch) {
+          job?.progress.checkpoint();
           // The replacement itself is atomic. Check immediately before each
           // item so a stop request cannot drain the rest of an embedded batch.
           if (progressWindow.isStopRequested()) {
@@ -2971,7 +3087,19 @@ class ZotSeekPlugin {
             continue;
           }
 
-          await this.vectorStore!.replaceItemModelChunks(itemEmbeddings);
+          const skip = job?.skipReason(Z.Items.get(extracted.itemId));
+          if (skip) {
+            job?.progress.record({ itemKey: extracted.itemKey, outcome: 'skipped', reason: skip });
+            continue;
+          }
+          try {
+            await this.vectorStore!.replaceItemModelChunks(itemEmbeddings);
+          } catch (error) {
+            if (!job) throw error;
+            this.logger.warn(`Could not save batch item ${extracted.itemKey}: ${error}`);
+            attempts.set(extracted.itemId, { reason: 'storage' });
+            continue;
+          }
           batchEmbeddings.push(...itemEmbeddings);
           batchSuccessfulIds.push(extracted.itemId);
           successfulItemIds.push(extracted.itemId);
@@ -2979,6 +3107,7 @@ class ZotSeekPlugin {
             truncated: extracted.wasTruncated,
             adjustableLimit: extracted.canRaiseChunkLimit,
           });
+          if (onCommit) await onCommit(extracted.itemId);
 
           if (extracted.wasTruncated) {
             totalItemsTruncated++;
@@ -3005,6 +3134,10 @@ class ZotSeekPlugin {
       if (progressWindow.isStopRequested()) {
         throw new Error('Paused by user');
       }
+
+      // A targeted API job commits per-item freshness and stays out of the
+      // legacy desktop resume and library-wide indexing metadata.
+      if (job) return { successfulIds: successfulItemIds, paused: false, attempts };
 
       // Global legacy metadata is only safe to advance when every candidate
       // completed. Per-item fingerprints preserve mixed progress, but an old
@@ -3062,6 +3195,10 @@ class ZotSeekPlugin {
       return { successfulIds: successfulItemIds, paused: false, attempts };
 
     } catch (error: any) {
+      if (job) {
+        this.logger.error(`Index job stopped: ${error?.message || error}`);
+        return { successfulIds: successfulItemIds, paused: false, attempts, interrupted: true, error };
+      }
       if (executionOptions.headless) {
         executionOptions.onFailure?.(/configuration changed|model changed|mode changed/i.test(String(error?.message || error))
           ? 'configuration'
@@ -3413,7 +3550,9 @@ class ZotSeekPlugin {
   private async indexNoteChangesSilent(
     items: any[],
     executionOptions: IndexingExecutionOptions = {},
+    onCommit?: IndexCommitObserver,
   ): Promise<IndexCallbackResult> {
+    const job = executionOptions.batch;
     if (this.indexing || items.length === 0) return { successfulIds: [], paused: false };
     if (!this.ensureOperationalModel(false)) return { successfulIds: [], paused: false };
     if (!executionOptions.strategyScopeChecked && !await this.ensureChunkStrategyWritable(false)) {
@@ -3440,15 +3579,21 @@ class ZotSeekPlugin {
 
     try {
       await this.ensureStoreReady();
+      job?.progress.checkpoint();
       if ((executionOptions.expectedModelId && getActiveModelId() !== executionOptions.expectedModelId) ||
           (executionOptions.expectedMode && getIndexingMode(Z) !== executionOptions.expectedMode)) {
         throw new Error('Index configuration changed before note extraction started.');
       }
       const exclusionPolicy = readIndexExclusionPolicy(Z);
-      const filteredItems = items.filter(item => !isItemExcludedFromIndex(item, exclusionPolicy));
+      const filteredItems = items.filter(item => {
+        const skip = job?.skipReason(item);
+        if (!skip) return !isItemExcludedFromIndex(item, exclusionPolicy);
+        job?.progress.record({ itemKey: item.key, outcome: 'skipped', reason: skip });
+        return false;
+      });
       const itemTypes = new Map(filteredItems.map(item => [item.id, item.itemType]));
       const standardLimit = getChunkOptionsFromPrefs(Z).maxChunks;
-      const extractedItems = await textExtractor.extractChunksFromItems(filteredItems, 'notes');
+      const extractedItems = await textExtractor.extractChunksFromItems(filteredItems, 'notes', undefined, job?.progress.checkpoint);
       const extractedIDs = new Set(extractedItems.map(item => item.itemId));
       for (const item of filteredItems) {
         if (!extractedIDs.has(item.id)) attempts.set(item.id, { reason: 'no-text' });
@@ -3520,11 +3665,14 @@ class ZotSeekPlugin {
 
       let embeddingMap = new Map<string, { embedding: number[]; modelId: string }>();
       if (textsForEmbedding.length > 0) {
+        job?.progress.checkpoint();
         failureStage = 'embedding';
         itemRow.setText(getString('indexing-progressLoadingModel'));
         embeddingPipeline.reset();
         await embeddingPipeline.init();
+        job?.progress.checkpoint();
         const embedded = await embedChunks(textsForEmbedding, processed => {
+          job?.progress.checkpoint();
           itemRow.setText(getString('indexing-embedding', {
             current: processed,
             total: textsForEmbedding.length,
@@ -3534,6 +3682,7 @@ class ZotSeekPlugin {
       }
 
       for (const plan of plans) {
+        job?.progress.checkpoint();
         if ((executionOptions.expectedModelId && getActiveModelId() !== executionOptions.expectedModelId) ||
             (executionOptions.expectedMode && getIndexingMode(Z) !== executionOptions.expectedMode)) {
           throw new Error('Index configuration changed before note chunks could be saved.');
@@ -3598,12 +3747,25 @@ class ZotSeekPlugin {
         }));
 
         failureStage = 'storage';
-        await this.vectorStore!.replaceItemModelChunks(normalized);
+        const skip = job?.skipReason(Z.Items.get(extracted.itemId));
+        if (skip) {
+          job?.progress.record({ itemKey: extracted.itemKey, outcome: 'skipped', reason: skip });
+          continue;
+        }
+        try {
+          await this.vectorStore!.replaceItemModelChunks(normalized);
+        } catch (error) {
+          if (!job) throw error;
+          this.logger.warn(`Could not save batch notes for ${extracted.itemKey}: ${error}`);
+          attempts.set(extracted.itemId, { reason: 'storage' });
+          continue;
+        }
         successful.push(extracted.itemId);
         attempts.set(extracted.itemId, {
           truncated: normalized[0]?.wasTruncated,
           adjustableLimit: extracted.canRaiseChunkLimit && noteChunks.length < FULL_MODE_NOTE_CHUNK_LIMIT,
         });
+        if (onCommit) await onCommit(extracted.itemId);
       }
 
       itemTreeIndexColumn.invalidate(successful);
@@ -3613,6 +3775,7 @@ class ZotSeekPlugin {
       return { successfulIds: successful, paused: false, attempts };
     } catch (error: any) {
       this.logger.error(`Startup note update failed: ${error?.message || error}`);
+      if (job) return { successfulIds: successful, paused: false, attempts, interrupted: true, error };
       if (executionOptions.headless) {
         executionOptions.onFailure?.(/configuration changed|model changed|mode changed/i.test(String(error?.message || error))
           ? 'configuration'
@@ -3803,6 +3966,8 @@ class ZotSeekPlugin {
 
   async onShutdown(): Promise<void> {
     this.logger.info('Shutting down plugin');
+    shutdownServerManager();
+    await this.indexJobs.waitForIdle();
 
     // Stop billable Brief work before tearing down windows and shared state.
     briefService.cancelAll();
@@ -3818,9 +3983,6 @@ class ZotSeekPlugin {
 
     // Release the main-thread tokenizer and its bounded text-count cache.
     tokenizerService.reset();
-
-    // Unregister local MCP/REST endpoints and pref observer
-    shutdownServerManager();
 
     // Remove XUL-injected menu elements and toolbar button
     const Z = getZotero();
@@ -4235,6 +4397,39 @@ class ZotSeekPlugin {
     };
   }
 
+  /** Internal REST entry point. Saving a backup does not open the index or load a model. */
+  public createOcrBackup(request: OcrBackupCreateRequest) {
+    const Z = getZotero();
+    return runOcrBackupCreate(request, {
+      tryAcquireLock: () => this.tryBeginIndexOperation(false),
+      releaseLock: token => this.endIndexOperation(token),
+      resolveTarget: () => {
+        let parent;
+        try {
+          parent = this.resolveItemIndexIdentity(request).item;
+        } catch {
+          throw new OcrBackupCreateError(404, 'parent_not_found', 'The parent item is unavailable in the requested library.');
+        }
+        const library = Z.Libraries.get(parent.libraryID);
+        if (!request.dryRun && (!library?.editable || !library?.filesEditable)) {
+          throw new OcrBackupCreateError(403, 'library_read_only', 'The library must allow item and file edits to save a backup.');
+        }
+        const pdfId = Z.Items.getIDFromLibraryAndKey(parent.libraryID, request.pdfAttachmentKey);
+        const pdf = pdfId ? Z.Items.get(pdfId) : null;
+        if (!pdf?.isPDFAttachment?.() || pdf.parentID !== parent.id || pdf.deleted || pdf.inTrash || pdf.isDeleted?.()) {
+          throw new OcrBackupCreateError(404, 'source_pdf_not_found', 'The PDF is not an active attachment of the requested item.');
+        }
+        return { parentId: parent.id, pdf };
+      },
+      getPdfPhysicalPageCount: attachmentId => this.zoteroAPI.getPdfPhysicalPageCount(attachmentId),
+      readPdfSha256: pdf => this.zoteroAPI.readAttachmentFileSha256(pdf),
+      getCandidates: (parentId, pdfKey) => this.zoteroAPI.getOcrBackupHtmlCandidates(parentId, pdfKey, true),
+      saveHtml: (parentId, pdfKey, html) => this.zoteroAPI.importOcrBackupHtml(parentId, pdfKey, html),
+      readHtml: attachment => this.zoteroAPI.readAttachmentUtf8(attachment),
+      trashHtml: (parentId, attachmentId, key) => this.zoteroAPI.trashOcrBackupHtml(parentId, attachmentId, key),
+    });
+  }
+
   /** On-demand restore from v1 OCR Backup HTML attachments without creating UI. */
   public async restoreOcrBackup(
     request: OcrBackupRestoreRequest,
@@ -4318,19 +4513,7 @@ class ZotSeekPlugin {
     const result = await runOcrBackupRestore(request, {
       getModelId: () => getActiveModelId(),
       getIndexingMode: () => getIndexingMode(Z),
-      isModelOperational: async () => {
-        const activeModel = getActiveModel();
-        return isModelOperationalForRestore({
-          baseOperational: this.ensureOperationalModel(false),
-          selectionId: getActiveModelSelectionId(),
-          runtime: activeModel.runtime,
-          cloudProvider: activeModel.cloudProvider ?? getCloudProvider(),
-          isCloudConfigured: () => isCloudModelConfigured(),
-          hasCloudConsent: provider => hasCurrentCloudConsent(provider),
-          isCloudVerified: provider => isCloudConnectionVerified(provider),
-          hasCloudApiKey: async provider => Boolean(await cloudCredentialStore.get(provider)),
-        });
-      },
+      isModelOperational: () => this.isExplicitIndexModelOperational(),
       tryAcquireLock: () => this.tryBeginIndexOperation(false),
       releaseLock: token => this.endIndexOperation(token),
       resolveScopeItems,

@@ -639,7 +639,7 @@ export async function parseAndVerifyOcrBackupHtml(html: string): Promise<OcrBack
   };
 }
 
-/** Build a canonical v1 OCR Backup HTML document for tests and fixtures. */
+/** Build a canonical v1 OCR Backup HTML document. */
 export async function buildOcrBackupHtml(input: BuildOcrBackupHtmlInput): Promise<{
   html: string;
   sha256: string;
@@ -683,9 +683,9 @@ export async function buildOcrBackupHtml(input: BuildOcrBackupHtmlInput): Promis
       `    <section class="ocr-page" data-page="${idx + 1}"><div class="ocr-page-text">${escapeHtmlText(pageText)}</div></section>`,
   );
 
-  // Escape '</' inside JSON script slot so literal '</script>' in OCR text never closes the tag early.
+  // Keep literal OCR markup out of the HTML tokenizer's script-data escape states.
   const jsonSlotLine = input.includeJsonSlot
-    ? `\n  <script type="application/json" id="zotseek-ocr-pages-json">${JSON.stringify(normalizedPages).replace(/<\//g, '<\\/')}</script>`
+    ? `\n  <script type="application/json" id="zotseek-ocr-pages-json">${JSON.stringify(normalizedPages).replace(/</g, '\\u003c')}</script>`
     : '';
 
   const html = [

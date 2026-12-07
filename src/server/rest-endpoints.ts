@@ -15,6 +15,9 @@ import {
   ItemIndexArgumentsError,
   isAllowedOrigin,
 } from './http-tools';
+import { normalizeOcrBackupCreateRequest, OcrBackupCreateError } from '../core/ocr-backup-create';
+import { IndexJobRequestError, normalizeIndexJobRequest, type IndexJobQueue } from '../core/index-job-queue';
+import { getZotero } from '../utils/zotero-helper';
 
 export const REST_PATHS = {
   search: '/zotseek/search',
@@ -23,8 +26,10 @@ export const REST_PATHS = {
   item: '/zotseek/item',
   libraryMap: '/zotseek/library-map',
   indexItem: '/zotseek/index-item',
+  indexJobs: '/zotseek/index-jobs',
   itemIndexStatus: '/zotseek/item-index-status',
   restoreOcrBackup: '/zotseek/restore-ocr-backup',
+  createOcrBackup: '/zotseek/create-ocr-backup',
 };
 
 type EndpointResponse = [number, string, string];
@@ -201,6 +206,33 @@ export async function handleItemIndexStatusRequest(requestData: any): Promise<En
   }
 }
 
+export function handleIndexJobRequest(requestData: any): EndpointResponse {
+  const denied = originGuard(requestData);
+  if (denied) return denied;
+  try {
+    const queue: IndexJobQueue | undefined = getZotero()?.ZotSeek?.indexJobs;
+    if (!queue) return json(503, { reason: { code: 'index_jobs_unavailable', message: 'The index job queue is unavailable.' } });
+    if (requestData.method === 'POST') {
+      const { reused, job } = queue.submit(normalizeIndexJobRequest(requestData.data));
+      return json(reused ? 200 : 202, {
+        ...job, statusUrl: `${REST_PATHS.indexJobs}?jobId=${encodeURIComponent(job.jobId)}`,
+      });
+    }
+    if (requestData.method === 'GET') {
+      const params: URLSearchParams = requestData.searchParams;
+      const jobId = params.get('jobId');
+      if (!jobId || !/^[A-Za-z0-9-]{1,128}$/.test(jobId) || [...params.entries()].length !== 1) {
+        return json(400, { reason: { code: 'invalid_arguments', message: 'Expected a single jobId query parameter.' } });
+      }
+      return json(200, queue.get(jobId));
+    }
+    return json(405, { reason: { code: 'method_not_allowed', message: 'Use POST to submit a job or GET to look one up.' } });
+  } catch (error) {
+    if (error instanceof IndexJobRequestError) return json(error.status, { reason: error.reason });
+    return json(500, { reason: { code: 'index_job_request_failed', message: 'Unable to process the index job request.' } });
+  }
+}
+
 export async function handleRestoreOcrBackupRequest(requestData: any): Promise<EndpointResponse> {
   const denied = originGuard(requestData);
   if (denied) return denied;
@@ -238,6 +270,29 @@ export async function handleRestoreOcrBackupRequest(requestData: any): Promise<E
     return json(error instanceof ItemIndexArgumentsError ? 400 : 500, {
       error: error?.message || 'OCR backup restore failed.',
     });
+  }
+}
+
+export async function handleCreateOcrBackupRequest(requestData: any): Promise<EndpointResponse> {
+  const denied = originGuard(requestData);
+  if (denied) return denied;
+  if (String(requestData?.method || 'POST').toUpperCase() !== 'POST') {
+    return json(405, { error: 'OCR backup creation requires POST.' });
+  }
+  try {
+    const request = normalizeOcrBackupCreateRequest(requestData?.data, requestData?.headers?.['content-length']);
+    const result = await getZotero().ZotSeek.createOcrBackup(request);
+    return json(result.outcome === 'created' ? 201 : 200, result);
+  } catch (error) {
+    if (error instanceof OcrBackupCreateError) {
+      return json(error.status, {
+        outcome: error.code === 'busy' ? 'busy' : 'failed',
+        reason: { code: error.code, message: error.message },
+        ...(error.backupItemKeys.length ? { backupItemKeys: error.backupItemKeys } : {}),
+        ...(error.existingBackup ? { existingBackup: error.existingBackup } : {}),
+      });
+    }
+    return json(500, { outcome: 'failed', reason: { code: 'backup_create_failed', message: 'OCR backup creation failed.' } });
   }
 }
 
@@ -289,6 +344,14 @@ ZotSeekIndexItemEndpoint.prototype = {
   init: handleIndexItemRequest,
 };
 
+export function ZotSeekIndexJobsEndpoint(this: any) {}
+ZotSeekIndexJobsEndpoint.prototype = {
+  supportedMethods: ['POST', 'GET'],
+  supportedDataTypes: ['application/json'],
+  permitBookmarklet: false,
+  init: handleIndexJobRequest,
+};
+
 export function ZotSeekItemIndexStatusEndpoint(this: any) {}
 ZotSeekItemIndexStatusEndpoint.prototype = {
   supportedMethods: ['GET'],
@@ -303,4 +366,12 @@ ZotSeekRestoreOcrBackupEndpoint.prototype = {
   supportedDataTypes: ['application/json'],
   permitBookmarklet: false,
   init: handleRestoreOcrBackupRequest,
+};
+
+export function ZotSeekCreateOcrBackupEndpoint(this: any) {}
+ZotSeekCreateOcrBackupEndpoint.prototype = {
+  supportedMethods: ['POST'],
+  supportedDataTypes: ['application/json'],
+  permitBookmarklet: false,
+  init: handleCreateOcrBackupRequest,
 };

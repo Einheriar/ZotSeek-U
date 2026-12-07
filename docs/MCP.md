@@ -2,7 +2,7 @@
 
 ZotSeek exposes library/collection navigation, search, and stable-identity item, Note, and PDF reading to AI agents and scripts through a local MCP server and matching REST endpoints, served on Zotero's own HTTP server. It also supports one narrowly scoped write: indexing one specified Zotero parent item into ZotSeek's own index.
 
-This needs no extra software: the endpoints run inside the Zotero you already have open. They are **opt-in** (off by default) and bound to **localhost only**. The existing AI Agent Access switch authorizes library reads and targeted ZotSeek indexing; indexing does not edit Zotero bibliographic data or Child Notes. Search can prepare local caches. Localhost describes the MCP connection, not every downstream operation: semantic/Hybrid query embedding uses the selected provider and can send query text to a configured cloud service. Indexing can send document text to the selected embedding provider, subject to that provider's existing consent and verification. Keyword search does not request query embeddings. The connected agent receives returned excerpts, metadata and operation results and handles them according to its own configuration.
+This needs no extra software. The endpoints run inside the Zotero you already have open. They are **opt-in** (off by default) and bound to **localhost only**. AI Agent Access authorizes library reads, targeted ZotSeek indexing, and saving OCR backup attachments through REST. Search can prepare local caches. Semantic/Hybrid query embedding can send query text to the selected cloud provider. Indexing can send document text to the selected embedding provider, subject to the provider's existing consent and verification. Keyword search does not request query embeddings. The connected agent handles returned excerpts, metadata, and operation results according to its configuration.
 
 Everything routes through the running Zotero, where your embeddings and index already live, so **Zotero must be running** for the endpoints to respond.
 
@@ -12,7 +12,7 @@ Everything routes through the running Zotero, where your embeddings and index al
 
 ### 1. Enable AI Agent Access
 
-In Zotero, open **Settings → ZotSeek → AI Agent Access** and enable the local MCP server. This is off by default. Toggling it takes effect immediately — no restart needed. The switch authorizes the documented library read operations and targeted ZotSeek index maintenance. Indexing uses the currently selected embedding model and its existing provider authorization; no separate PDF permission is needed.
+In Zotero, open **Settings → ZotSeek → AI Agent Access** and enable the local endpoints. This is off by default. Toggling it takes effect immediately. The switch authorizes the documented library read operations, targeted ZotSeek index maintenance, and explicit REST OCR backup saves in libraries that allow attachment edits. Indexing uses the currently selected embedding model and its existing provider authorization.
 
 ### 2. Allow Zotero's local HTTP server
 
@@ -244,7 +244,7 @@ These links work only on the machine where this Zotero instance is running. Used
 
 ## REST API
 
-REST read operations use `GET`; the single-item index operation uses `POST`. They share the corresponding MCP operation contracts and access switch, and are available to any local HTTP client without MCP. All are served on `localhost:23119`. Search results on both surfaces include `score`, `semanticScore` and `bm25Score` with the meanings above.
+REST reads use `GET`, and the indexing and OCR operations use `POST`. The endpoints use the same AI Agent Access switch and are available to local HTTP clients at `localhost:23119`. Where a corresponding MCP tool exists, it shares the same implementation. Search results on both surfaces include `score`, `semanticScore` and `bm25Score` with the meanings above.
 
 REST keeps its existing `minSimilarity` query parameter and preference-based default. This is intentionally separate from MCP: only MCP search uses the fixed semantic candidate threshold of 0 and omits the threshold from its public schema. REST callers that send `minSimilarity` continue to receive the REST behavior documented by the endpoint implementation. Index maintenance uses a separate POST request so it cannot be triggered by an ordinary GET.
 
@@ -256,7 +256,10 @@ REST keeps its existing `minSimilarity` query parameter and preference-based def
 | `GET /zotseek/similar` | `itemKey` *(required)*, `libraryKey` (`user` or `group:N`), `topK` |
 | `GET /zotseek/stats` | *(none)* |
 | `POST /zotseek/index-item` | JSON `{ itemKey, libraryKey?, force?, pdfAttachmentKey?, pdfTextSource?: 'pdfworker' \| 'zotero-fulltext-cache' }`; indexes one parent item synchronously and returns its final outcome |
+| `POST /zotseek/index-jobs` | JSON `{ libraryKey, itemKeys, requestId }`; queues an incremental index check for explicitly identified parent items and returns `202` with a job ID |
+| `GET /zotseek/index-jobs?jobId=…` | Returns one batch job's current status, counts, and per-item results |
 | `GET /zotseek/item-index-status` | `itemKey` *(required)*, `libraryKey` (default `user`); returns one item's current-model coverage, latest API call and latest Full-PDF diagnostic |
+| `POST /zotseek/create-ocr-backup` | JSON `{ libraryKey, itemKey, pdfAttachmentKey, pages, ocrModel?, sourcePdfSha256?, dryRun?, replaceBackup? }`; previews or saves one verified v1 HTML backup. REST only |
 | `POST /zotseek/restore-ocr-backup` | JSON `{ libraryKey?, itemKey?, pdfAttachmentKey?, collectionKey?, includeSubcollections?, dryRun?, force? }`; defaults to `dryRun: true`; previews or restores verified v1 OCR Backup HTML attachments into `.zotero-ft-cache` and indexes them |
 | `GET /zotseek/open` | `target` (`select` \| `pdf`) *(required)*, `key` *(required)*, `library` (`user` or `group:N`), `page` (pdf only) — selects the item or opens the PDF directly in Zotero and returns a confirmation page (`404` if the item isn't in this library) |
 
@@ -293,6 +296,34 @@ curl 'http://localhost:23119/zotseek/search?q=neural+synchrony&libraryKey=user&c
 }
 ```
 
+### Batch index jobs
+
+Use `POST /zotseek/index-jobs` with one `libraryKey` (`user` or `group:<groupID>`), an `itemKeys` array of 1–50 Zotero keys, and a caller-generated `requestId`. The request ID accepts up to 128 ASCII characters drawn from letters, digits, `.`, `_`, `:`, and `-`. The key limit applies before duplicate keys are removed. Keys are trimmed and normalized to uppercase, and results follow the first occurrence of each key. The queue accepts explicit parent items and uses the current incremental indexing rules. Use `index_item` for a synchronous one-item result or an explicit PDF or text source. Batch jobs are REST-only.
+
+```bash
+curl -X POST http://127.0.0.1:23119/zotseek/index-jobs \
+  -H 'Content-Type: application/json' \
+  -d '{"libraryKey":"user","itemKeys":["ABCD2345","WXYZ6789"],"requestId":"e90752f0-6729-476a-b79f-f67d6bafb320"}'
+```
+
+On `202`, use the returned `statusUrl` on the same host, or call `GET /zotseek/index-jobs?jobId=<jobId>`. Resending the same request ID, library, and normalized key list returns HTTP `200` and the existing job. A different list under the same request ID returns `409 request_id_conflict`. One job runs at a time under ZotSeek's index lock and up to four jobs can wait, including behind desktop maintenance. An additional submission returns `429 queue_full`. Invalid arguments return `400`. An unknown library or job returns `404` with `library_not_found` or `job_not_found`. Disabled AI Agent Access removes the endpoints.
+
+Both replies include `jobId`, `libraryKey`, `status`, `acceptedAt`, `startedAt`, `endedAt`, `total`, `processed`, `counts`, and `items`. `startedAt` and `endedAt` are `null` until the corresponding event. `items` lists the known outcomes of the submitted items, each with `itemKey`, `outcome` and an optional `reason` with a machine `code` and display `message`. A job moves from `queued` to `running` when it acquires the index lock. `completed` includes jobs with individual `failed` or `skipped` outcomes. `failed` can also describe the entire job, with a top-level reason. Missing items, items without titles and excluded items are `skipped`. Failed extraction, embeddings or atomic replacement preserve existing index data. `freshness_unverified` on an `indexed` or `updated` item means the index write committed and its current freshness could not be verified. Other item outcomes are `indexed`, `updated`, `unchanged`, and `not_processed`. At a terminal status, `processed + counts.not_processed` equals `total`.
+
+Changing the accepted job's indexing configuration or turning off AI Agent Access interrupts the job at a safe checkpoint. The response lists `not_processed` items for a later submission. Committed items remain searchable. Job history is process-local and retains up to 50 completed or stopped jobs for up to 24 hours. After a restart or expiry, submit the keys again for an incremental check. Background jobs use their own status endpoint and leave the desktop's pause and resume records alone.
+
+### Create an OCR backup
+
+Send JSON to `POST /zotseek/create-ocr-backup` with `libraryKey` (`user` or `group:<groupID>`), the parent's `itemKey`, the sibling `pdfAttachmentKey`, and `pages`. Provide one string for each physical PDF page, with `""` for an empty page. At least one page must contain text, and page strings must be free of form-feed characters. ZotSeek normalizes line endings and preserves the text and page slots. The PDF must be readable locally. `ocrModel` is an optional provenance label. Supply `sourcePdfSha256` if you can hash the PDF used for OCR. ZotSeek compares that digest with the current local bytes. The `sourcePdfIntegrity` field reports `pdf_sha256_verified` or `attachment_and_page_count`.
+
+The default `dryRun: true` previews a save. Explicit `dryRun: false` imports and verifies one HTML attachment using Zotero's attachment API. Zotero may prepare its own search data for the HTML attachment. The create operation leaves the source PDF, its full-text cache, and the ZotSeek index untouched. Zotero's HTTP server buffers and decodes JSON before dispatching it. The create handler checks the request `Content-Length` and the 2,000-page limit before opening the PDF or generating HTML. Limit the JSON body to 8 MiB. Zotero's debug logging can include an excerpt from the incoming request body when enabled.
+
+The reply contains `outcome`, `dryRun`, `libraryKey`, `itemKey`, `pdfAttachmentKey`, `pagesTotal`, `ftSha256`, `sourcePdfIntegrity`, and `backupItemKey` (which is `null` for `would_create`). A first save returns HTTP `201` with `created`. Previews and `unchanged` or `replaced` return `200`. An identical retry returns the current backup key and checks any previously recorded source hash. To replace different text, pass `replaceBackup: { "itemKey": "<old-backup-key>", "ftSha256": "<old-text-hash>" }`. The old attachment goes to Zotero's Trash after the new one passes read-back validation. The reply also includes `previousBackupItemKey`. If retiring the old backup fails, the same guarded request can finish the replacement once both files can be verified.
+
+Errors include a machine code in `reason.code`. A current verified backup with different text returns `409 backup_exists` with `existingBackup.itemKey` and `existingBackup.ftSha256`. Other conflicts include `replace_conflict`, `duplicate_backups`, `invalid_backup`, `source_pdf_sha256_mismatch`, and `busy`. The reply includes `backupItemKeys` when there are candidate attachments to inspect. Invalid page slots or page counts return `400`, a library that does not allow saves returns `403`, a missing item or unreadable PDF returns `404`, and an oversized request returns `413`. Attachment save, read-back, and cleanup failures return `500`.
+
+To make the OCR text searchable in ZotSeek, make a second `POST /zotseek/restore-ocr-backup` with the same library, parent, and PDF keys, and set `dryRun: false`. Compare the restore item's `htmlAttachmentKey` and `ftSha256` with the create response's `backupItemKey` and `ftSha256` to confirm the same revision was applied. Check `cacheAction` and `indexAction` for the outcome. See [OCR Backup HTML (v1)](OCR_BACKUP_FORMAT.md#51-writing--updating-an-ocr-backup-html-attachment) and [restore_ocr_backup](#restore_ocr_backup).
+
 ### Errors
 
 | Status | When |
@@ -310,7 +341,7 @@ Zotero can close browser-like requests before a ZotSeek handler runs. PowerShell
 | Property | Guarantee |
 |----------|-----------|
 | **Opt-in** | Off by default; you enable it explicitly in ZotSeek settings |
-| **Scoped write** | `index_item` may write embeddings and index metadata for one explicitly identified parent item; it does not edit Zotero library data. Reads and search keep their existing behavior |
+| **Scoped write** | `index_item` writes index data for one parent item. REST batch jobs index only specified items in one library. OCR creation can save and replace an HTML attachment for one PDF. Explicit OCR restore can write the source PDF cache and update the corresponding ZotSeek index |
 | **Localhost only** | Endpoints bind to the loopback interface; not reachable from the network |
 | **Not reachable from web pages** | Zotero's server blocks browser-originated requests to the data endpoints before they reach ZotSeek, and ZotSeek additionally validates the `Origin` header. The one deliberate exception is the `GET /zotseek/open` link launcher, which browsers can reach by design — it exposes no data and can only select an item or open a PDF in Zotero (strictly validated input, prefetch requests ignored) |
 | **Provider-dependent inference** | Index retrieval is local; semantic/Hybrid query embedding can use the selected cloud provider. Returned data is also available to the connected agent |
