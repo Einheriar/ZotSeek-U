@@ -9,6 +9,24 @@
 
 <!-- Dark Mode Support Styles -->
 <html:style>
+  @media (-moz-platform: windows) {
+    .zotseek-heading-title {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      font-weight: 600;
+    }
+  }
+
+  .zotseek-heading-version {
+    display: inline-block;
+    margin-inline-start: 0.5em;
+    color: #bb0021;
+    font-size: 0.7em;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
   /* Use Zotero's CSS variables for theme-aware colors */
   #zotseek-preferences {
     --zotseek-text-primary: var(--fill-primary, #333);
@@ -27,6 +45,8 @@
 
   /* Dark mode overrides for colored elements */
   @media (prefers-color-scheme: dark) {
+    .zotseek-heading-version { color: #ee0000; }
+
     #zotseek-preferences {
       --zotseek-blue: #64b5f6;
       --zotseek-green: #81c784;

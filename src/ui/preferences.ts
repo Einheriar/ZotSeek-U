@@ -1045,8 +1045,30 @@ class PreferencesManager {
       // Register FTL for localization (linkset in sub-pane XHTML isn't processed)
       (window as any).MozXULElement?.insertFTLIfNeeded('zotseek.ftl');
 
-      const version = window.document.getElementById('zotseek-about-version-value');
-      if (version) version.textContent = pluginVersion || '—';
+      const doc = window.document;
+      const aboutVersion = doc.getElementById('zotseek-about-version-value');
+      if (aboutVersion) aboutVersion.textContent = pluginVersion || '—';
+
+      // Zotero places its generated heading just before the imported preference pane.
+      const heading = doc.getElementById('zotseek-preferences')?.previousElementSibling;
+      if (pluginVersion && heading?.localName === 'h1') {
+        let headingVersion = heading.querySelector('.zotseek-heading-version');
+        if (!headingVersion) {
+          const titleText = heading.firstChild;
+          if (titleText && titleText.nodeType === titleText.TEXT_NODE) {
+            const title = doc.createElementNS('http://www.w3.org/1999/xhtml', 'span');
+            title.className = 'zotseek-heading-title';
+            title.append(titleText);
+            heading.prepend(title);
+          }
+
+          headingVersion = doc.createElementNS('http://www.w3.org/1999/xhtml', 'span');
+          headingVersion.className = 'zotseek-heading-version';
+          headingVersion.setAttribute('dir', 'ltr');
+          heading.append(' ', headingVersion);
+        }
+        headingVersion.textContent = `v${pluginVersion}`;
+      }
 
       // Initialize preferences
       this.initPreferences();
