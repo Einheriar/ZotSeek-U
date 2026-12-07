@@ -92,10 +92,13 @@ function indexJobFailure(attempt?: IndexItemAttempt): IndexJobReason {
     default: return { code: 'item_index_failed', message: 'The item index could not be updated.' };
   }
 }
-type ItemProvider = () => Promise<any[]>;
+type LibraryIndexScope = 'user' | 'all';
+type ItemProvider = (scope: LibraryIndexScope) => Promise<any[]>;
 type CompletionCallback = (result: StartupCheckResult) => void | Promise<void>;
+type StartupResultCallback = (result: StartupCheckResult, startedAt: string, scope: LibraryIndexScope) => void | Promise<void>;
 type StartupConfigChangeCallback = (
   context: StartupConfigChangeContext,
+  scope: LibraryIndexScope,
 ) => StartupConfigChangeChoice | Promise<StartupConfigChangeChoice>;
 
 type QuickSnapshot = {
@@ -186,7 +189,7 @@ export class AutoIndexManager {
   private noteIndexCallback: IndexCallback | null = null;
   private itemProvider: ItemProvider | null = null;
   private completionCallback: CompletionCallback | null = null;
-  private startupResultCallback: ((result: StartupCheckResult, startedAt: string) => void | Promise<void>) | null = null;
+  private startupResultCallback: StartupResultCallback | null = null;
   private startupConfigChangeCallback: StartupConfigChangeCallback | null = null;
   private vectorStore: any = null;
 
@@ -215,7 +218,7 @@ export class AutoIndexManager {
     this.completionCallback = callback;
   }
 
-  public setStartupResultCallback(callback: ((result: StartupCheckResult, startedAt: string) => void | Promise<void>) | null): void {
+  public setStartupResultCallback(callback: StartupResultCallback | null): void {
     this.startupResultCallback = callback;
   }
 
@@ -779,15 +782,15 @@ export class AutoIndexManager {
   private async runCheck(promptForConfigChanges = false): Promise<StartupCheckResult> {
     if (!this.itemProvider) return this.emptyResult(true);
     try {
-      const purgeMissingScope: 'user' | 'all' =
+      const purgeMissingScope: LibraryIndexScope =
         Zotero.Prefs.get('zotseek.indexScope', true) === 'all' ? 'all' : 'user';
-      const items = await this.itemProvider();
+      const items = await this.itemProvider(purgeMissingScope);
       if (promptForConfigChanges && this.startupConfigChangeCallback) {
         const context = await this.inspectStartupConfigChanges(items);
         if (context.affected > 0) {
           let choice: StartupConfigChangeChoice = 'cancel';
           try {
-            choice = await this.startupConfigChangeCallback(context);
+            choice = await this.startupConfigChangeCallback(context, purgeMissingScope);
           } catch (error: any) {
             this.logger.warn(`Startup configuration decision failed: ${error?.message || error}`);
           }
@@ -805,7 +808,7 @@ export class AutoIndexManager {
         purgeMissingScope,
         captureActivity: promptForConfigChanges,
       });
-      if (promptForConfigChanges && !result.skipped) await this.startupResultCallback?.(result, startedAt);
+      if (promptForConfigChanges && !result.skipped) await this.startupResultCallback?.(result, startedAt, purgeMissingScope);
       return result;
     } catch (error: any) {
       this.logger.error(`Startup item collection failed: ${error?.message || error}`);

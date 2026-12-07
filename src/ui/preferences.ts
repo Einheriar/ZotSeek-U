@@ -4,7 +4,7 @@
  */
 
 import { getZotero } from '../utils/zotero-helper';
-import { getString } from '../utils/locale';
+import { getIndexingModeLabel, getString } from '../utils/locale';
 import { createDesktopProgressWindow } from '../utils/index-progress-notification';
 import {
   CanonicalIndexingMode,
@@ -667,8 +667,8 @@ async function renderCoverage(doc: any): Promise<void> {
   const active = getActiveModelId();
   const { covered, total } = await vectorStoreSQLite.getCoverage(active);
   text.textContent = total === 0
-    ? 'No items indexed yet.'
-    : `${covered} of ${total} items searchable with the active model.`;
+    ? getString('pref-modelCoverageNoItems')
+    : getString('pref-modelCoverage', { covered, total });
   el.appendChild(text);
 }
 
@@ -889,7 +889,9 @@ async function renderManageModels(doc: any): Promise<void> {
     }
     const label = doc.createElement('span');
     const labelText = m.runtime === 'server'
-      ? `${m.label.replace(/^Server/, 'Local Server')} · ${m.dimensions}d · via local server (${m.baseUrl})`
+      ? getString('pref-modelServerEntry', {
+        model: m.serverModelName ?? m.label, dimensions: m.dimensions, url: m.baseUrl ?? '',
+      })
       : `${m.label} · ${m.dimensions}d`;
     label.textContent = labelText;
     label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
@@ -900,20 +902,22 @@ async function renderManageModels(doc: any): Promise<void> {
     statsEl.style.cssText = 'font-size:11px;opacity:.6;white-space:nowrap;';
     if (st && st.chunks > 0) {
       const mb = st.storageBytes / 1024 / 1024;
-      statsEl.textContent = `${st.items} items · ${st.chunks} chunks · ${mb >= 1 ? mb.toFixed(0) + ' MB' : '<1 MB'}`;
+      statsEl.textContent = getString('pref-modelIndexStats', {
+        items: st.items, chunks: st.chunks, size: mb >= 1 ? mb.toFixed(0) + ' MB' : '<1 MB',
+      });
     } else {
-      statsEl.textContent = 'not indexed';
+      statsEl.textContent = getString('pref-modelNotIndexed');
     }
     const btn = doc.createElement('button') as any;
     const removable = m.runtime !== 'server' && !m.bundled && m.id !== active;
-    btn.textContent = m.runtime === 'server' ? 'Configured in JSON' : getString('pref-removeModel');
+    btn.textContent = getString(m.runtime === 'server' ? 'pref-modelConfiguredInJson' : 'pref-removeModel');
     btn.disabled = !removable;
     if (!removable) {
-      btn.title = m.runtime === 'server'
-        ? 'Edit the server model template and restart Zotero to change this entry'
+      btn.title = getString(m.runtime === 'server'
+        ? 'pref-modelServerEditHint'
         : (m.bundled
-          ? 'Built-in model, included with ZotSeek and cannot be removed'
-          : 'Active model, switch to another model first to remove this one');
+          ? 'pref-modelBundledRemovalHint'
+          : 'pref-modelActiveRemovalHint'));
     }
     btn.addEventListener('click', async () => {
       const yes = openIndexConfirmationPrompt(
@@ -930,12 +934,14 @@ async function renderManageModels(doc: any): Promise<void> {
     const reason = doc.createElement('span');
     reason.textContent = removable
       ? ''
-      : (m.runtime === 'server' ? 'Template' : (m.bundled ? 'Built-in' : 'Active'));
+      : getString(m.runtime === 'server'
+        ? 'pref-modelTemplate'
+        : (m.bundled ? 'pref-modelStatusBundled' : 'pref-modelActive'));
     reason.style.cssText = 'font-size:11px;opacity:.6;white-space:nowrap;';
     host.append(label, statsEl, reason, btn);
   }
   const note = doc.createElement('div');
-  note.textContent = 'Remove deletes an installed local model and its embeddings. Local Server entries are managed in the JSON template; Cloud is configured below.';
+  note.textContent = getString('pref-manageModelsNote');
   note.style.cssText = 'font-size:11px;opacity:.6;margin-top:8px;grid-column: 1 / -1;';
   host.appendChild(note);
 }
@@ -1279,7 +1285,7 @@ class PreferencesManager {
         try {
           const zs = (typeof Zotero !== 'undefined') ? (Zotero as any).ZotSeek : null;
           if (zs?.indexing) {
-            if (statusEl) statusEl.textContent = 'Finish or cancel the current indexing run before switching models.';
+            if (statusEl) statusEl.textContent = getString('pref-modelSwitchIndexing');
             await populateModelMenu(doc);
             return;
           }
@@ -1833,8 +1839,7 @@ class PreferencesManager {
       const label = doc.getElementById('zotseek-orphan-count');
       if (label) {
         label.setAttribute('data-l10n-args', JSON.stringify({ count }));
-        // Fallback text for environments where Fluent doesn't translate immediately.
-        label.textContent = `Unresolved embeddings: ${count}`;
+        label.textContent = getString('pref-healthOrphans', { count });
       }
       this.logger.debug(`Health stats loaded: ${count} orphans`);
     } catch (e: any) {
@@ -1930,16 +1935,11 @@ class PreferencesManager {
       if (stats.indexedMode) {
         const rawCurrentMode = Z.Prefs.get('zotseek.indexingMode', true);
         const currentMode: CanonicalIndexingMode = normalizeCurrentIndexingMode(rawCurrentMode);
-        const modeLabels: Record<CanonicalIndexingMode, string> = {
-          'abstract': getString('pref-abstractOnly'),
-          'notes': getString('pref-notes'),
-          'full': getString('pref-fullPaper')
-        };
         const storedIndexingMode = String(stats.indexedMode);
         const indexedModeDisplay = isCanonicalIndexingMode(storedIndexingMode)
-          ? modeLabels[storedIndexingMode]
+          ? getIndexingModeLabel(storedIndexingMode)
           : storedIndexingMode;
-        const currentModeLabel = modeLabels[currentMode];
+        const currentModeLabel = getIndexingModeLabel(currentMode);
 
         setText('zotseek-stat-indexedmode', indexedModeDisplay);
         if (indexedModeLabel) indexedModeLabel.style.display = 'none';
@@ -2055,37 +2055,28 @@ class PreferencesManager {
   async loadCompactionInfo(): Promise<void> {
     if (!this.window) return;
     const Z = (this.window as any).Zotero;
-    const btn = this.window.document.getElementById('zotseek-compact-db') as any;
+    const doc = this.window.document;
+    const btn = doc.getElementById('zotseek-compact-db');
     if (!btn) return;
-    const baseLabel = 'Compact Database';
-
-    if (!Z?.ZotSeek?.getReclaimableBytes) {
-      btn.setAttribute('label', baseLabel);
-      return;
-    }
-
+    let bytes = 0;
     try {
-      const bytes = Number(await Z.ZotSeek.getReclaimableBytes()) || 0;
-      // Below ~10 MB: keep the plain label; the cost of running VACUUM isn't
-      // worth a single-digit-MB win, and the noisy "reclaim 2 MB" hint just
-      // trains people to ignore it.
-      if (bytes < 10 * 1024 * 1024) {
-        btn.setAttribute('label', baseLabel);
-        btn.removeAttribute('data-l10n-id');
-        return;
-      }
-      const mb = bytes / (1024 * 1024);
-      const display = mb >= 1024
-        ? `${(mb / 1024).toFixed(1)} GB`
-        : `${mb.toFixed(0)} MB`;
-      btn.setAttribute('label', `${baseLabel} (reclaim ${display})`);
-      // Override Fluent so our dynamic label isn't replaced at next pass.
-      btn.removeAttribute('data-l10n-id');
-      this.logger.debug(`Reclaimable space: ${display}`);
+      bytes = Number(await Z?.ZotSeek?.getReclaimableBytes?.()) || 0;
     } catch (e: any) {
       this.logger.warn(`loadCompactionInfo failed: ${e?.message || e}`);
-      btn.setAttribute('label', baseLabel);
     }
+    // Only show the estimate when compaction can reclaim meaningful space.
+    const mb = bytes / (1024 * 1024);
+    if (mb < 10) {
+      (doc as any).l10n.setAttributes(btn, 'zotseek-pref-compactDatabase');
+      return;
+    }
+    const amount = mb >= 1024 ? mb / 1024 : mb;
+    const size = new Intl.NumberFormat(undefined, {
+      maximumFractionDigits: mb >= 1024 ? 1 : 0,
+      minimumFractionDigits: mb >= 1024 ? 1 : 0,
+    }).format(amount) + (mb >= 1024 ? ' GB' : ' MB');
+    (doc as any).l10n.setAttributes(btn, 'zotseek-pref-compactDatabaseReclaim', { size });
+    this.logger.debug(`Reclaimable space: ${size}`);
   }
 
   /**

@@ -13,10 +13,15 @@ export type IndexItemAttempt = {
 export type IndexActivityItem = StableIdentity & IndexItemAttempt & { title: string; outcome?: 'new' | 'updated' };
 export type IndexActivityKind = 'update' | 'rebuild' | 'startup' | 'strategy';
 export type IndexActivitySummary = { new: number; updated: number; unchanged: number; failed: number };
+export type IndexActivityScope =
+  | { type: 'user-library' | 'all-libraries' | 'library' | 'items' }
+  | { type: 'collection'; name?: string }
+  | { type: 'collections'; count: number };
 export type IndexActivity = {
   id: string;
   kind: IndexActivityKind;
   scope: string;
+  scopeDetails?: unknown;
   startedAt: string;
   endedAt: string;
   paused: boolean;
@@ -26,6 +31,7 @@ export type IndexActivity = {
   items: IndexActivityItem[];
   summary?: IndexActivitySummary;
 };
+type NewIndexActivity = Omit<IndexActivity, 'scope' | 'scopeDetails'> & { scope: IndexActivityScope };
 
 const LEGACY_FILE = 'zotseek-index-activity.json';
 const ARCHIVE = 'zotseek-activity';
@@ -162,12 +168,15 @@ export function readIndexActivity(): Promise<{ tasks: IndexActivity[]; partial: 
   });
 }
 
-export function saveIndexActivity(task: IndexActivity): Promise<void> {
+export function saveIndexActivity(task: NewIndexActivity): Promise<void> {
   return serialize(async () => {
     const dir = archivePath();
     await migrateLegacy(dir);
     await IOUtils.makeDirectory(dir, { ignoreExisting: true });
-    await mergeMonth(dir, monthFile(task), [task]);
+    // Keep the legacy string field readable by older versions of the plugin.
+    const scope = task.scope.type === 'collection' && task.scope.name ? task.scope.name : task.scope.type;
+    const record: IndexActivity = { ...task, scope, scopeDetails: task.scope };
+    await mergeMonth(dir, monthFile(record), [record]);
   });
 }
 

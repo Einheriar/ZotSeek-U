@@ -3,6 +3,8 @@
  * Uses Zotero 8's native Localization API backed by .ftl files.
  */
 
+import type { CanonicalIndexingMode } from './indexing-mode';
+
 declare const Zotero: any;
 declare const Localization: any;
 
@@ -42,4 +44,14 @@ export function getString(key: string, args?: Record<string, string | number>): 
     // Fluent may not be ready yet
   }
   return fullKey;
+}
+
+const INDEXING_MODE_KEYS: Record<CanonicalIndexingMode, string> = {
+  abstract: 'pref-abstractOnly',
+  notes: 'pref-notes',
+  full: 'pref-fullPaper',
+};
+
+export function getIndexingModeLabel(mode: CanonicalIndexingMode): string {
+  return getString(INDEXING_MODE_KEYS[mode]);
 }

@@ -1,6 +1,7 @@
 import { readIndexActivity } from '../core/index-activity';
 import { getString } from '../utils/locale';
 import { getZotero } from '../utils/zotero-helper';
+import { formatIndexActivityScope } from './index-activity-scope';
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
 
@@ -36,8 +37,9 @@ export function openIndexActivity(taskID?: string): void {
           : task.summary && task.summary.new + task.summary.updated + task.removed === 0 ? 'Unchanged' : 'Completed';
         const heading = node('summary');
         const labels = node('span', undefined, 'activity-labels');
+        const scope = formatIndexActivityScope(task.scope, task.scopeDetails);
         labels.append(node('strong', getString('indexing-activityKind-' + task.kind)),
-          node('span', `${date.format(new Date(task.startedAt))} · ${task.scope}`, 'activity-context'));
+          node('span', `${date.format(new Date(task.startedAt))} · ${scope}`, 'activity-context'));
         const state = node('span', getString('indexing-activityStatus' + status, { count: failed }), 'activity-status');
         state.dataset.state = status;
         heading.append(labels, state);

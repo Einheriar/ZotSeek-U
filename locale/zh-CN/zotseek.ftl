@@ -254,6 +254,23 @@ zotseek-pref-healthPurgeConfirmMsg = 这将永久删除在当前 Zotero 文献�
 zotseek-pref-healthPurgeDoneTitle = 孤立项已清理
 zotseek-pref-healthPurgeDoneMsg = 已移除 { $count } 个未解析的条目。
 zotseek-pref-healthPurgeFailedTitle = 清理失败
+zotseek-pref-modelCoverageNoItems = 尚未索引任何条目。
+zotseek-pref-modelCoverage = 当前模型可搜索 { $total } 个条目中的 { $covered } 个。
+zotseek-pref-modelServerEntry = 本地服务（{ $model }）· { $dimensions } 维 · { $url }
+zotseek-pref-modelIndexStats = { $items } 个条目 · { $chunks } 个分块 · { $size }
+zotseek-pref-modelNotIndexed = 未索引
+zotseek-pref-modelConfiguredInJson = 在 JSON 中配置
+zotseek-pref-modelServerEditHint = 编辑本地服务模型模板并重启 Zotero，即可修改此条目。
+zotseek-pref-modelBundledRemovalHint = 这是 ZotSeek 随附的内置模型，无法移除。
+zotseek-pref-modelActiveRemovalHint = 要移除当前模型，请先切换到其他模型。
+zotseek-pref-modelTemplate = 模板
+zotseek-pref-modelActive = 当前使用
+zotseek-pref-manageModelsNote = 「移除」会删除已安装的本地模型及其向量。本地服务模型在 JSON 模板中管理，云模型在下方配置。
+zotseek-pref-modelSwitchIndexing = 请先完成或取消当前索引任务，再切换模型。
+zotseek-pref-compactDatabaseReclaim =
+    .label = 压缩数据库（可回收 { $size }）
+zotseek-pref-excludeTagPlaceholder =
+    .placeholder = 输入标签名称
 
 ## Search dialog
 
@@ -374,6 +391,7 @@ zotseek-similar-close =
     .label = 关闭
 zotseek-similar-initFailed = 初始化失败：{ $error }
 zotseek-similar-noSource = 未选择来源文献
+zotseek-similar-itemNotInLocalLibrary = 此条目不在本地 Zotero 文献库中。
 zotseek-similar-finding = 正在查找相似文献…
 zotseek-similar-loadingModel = 正在加载 AI 模型…
 zotseek-similar-searching = 搜索中…
@@ -490,6 +508,16 @@ zotseek-indexing-pausingAction = 正在暂停…
 zotseek-indexing-pauseTooltip = 在最近的安全检查点停止，并在下次启动 Zotero 时继续
 zotseek-indexing-paused = 索引任务已暂停。下次启动 Zotero 时，ZotSeek 将询问是否继续这一精确范围。
 zotseek-indexing-failed = 索引失败：{ $error }
+zotseek-indexing-clearFailed = 清除索引失败：{ $error }
+zotseek-indexing-rebuildFailed = 重建索引失败：{ $error }
+zotseek-indexing-batchExtractingItem = 第 { $current }/{ $total } 批：{ $title }
+zotseek-indexing-progressItems = 正在索引 { $count } 个条目…
+zotseek-indexing-progressCount = 已处理 { $current }/{ $total } 个条目
+zotseek-indexing-progressEta =
+    { $minutes ->
+        [0] 预计剩余 { $seconds } 秒
+       *[other] 预计剩余 { $minutes } 分 { $seconds } 秒
+    }
 zotseek-indexing-progressTitle = ZotSeek
 zotseek-indexing-progressItem = 正在索引：{ $title }
 zotseek-indexing-progressLoadingModel = 正在加载模型…
@@ -672,6 +700,14 @@ zotseek-brief-wizard-failed = 生成失败，未启用任何提示词文件。
 zotseek-brief-wizard-open-failed = 无法打开提示词文件位置。
 zotseek-brief-wizard-init-failed = 无法启动文献简报提示词引导。
 zotseek-search-itemNotFound = 条目不存在
+zotseek-search-extraQueryPlaceholder =
+    .placeholder = 输入第 { $number } 个查询…
+zotseek-search-initFailed = 无法初始化搜索窗口：{ $error }
+zotseek-search-openItemFailed = 无法在 Zotero 中打开该条目。
+zotseek-search-addedToCollection = 已将 { $count } 个条目加入「{ $name }」。
+zotseek-search-addToCollectionFailed = 无法将条目加入合集。
+zotseek-search-untitled = 无标题
+zotseek-search-itemNotSynced = ［未同步］{ $title }
 zotseek-pref-brief-refresh-models = 刷新模型
 zotseek-pref-brief-models-loading = 正在读取当前提供商可用的模型……
 zotseek-pref-brief-models-loaded = 已读取 { $count } 个候选模型；仍需通过连接测试确认可用性。
@@ -861,6 +897,13 @@ zotseek-indexing-activityKind-rebuild = 重建索引
 zotseek-indexing-activityKind-startup = 启动索引检查
 
 zotseek-indexing-activityKind-strategy = 更新分块策略
+zotseek-indexing-activityScopeUser = 我的文献库
+zotseek-indexing-activityScopeAll = 所有文献库（个人和群组）
+zotseek-indexing-activityScopeLibrary = 文献库
+zotseek-indexing-activityScopeItems = 所选条目
+zotseek-indexing-activityScopeCollection = 合集
+zotseek-indexing-activityScopeNamedCollection = 合集「{ $name }」
+zotseek-indexing-activityScopeCollections = 所选合集（{ $count } 个）
 
 zotseek-indexing-removeConfirmTitle = 移除 ZotSeek 索引
 

@@ -10,11 +10,11 @@ import { SearchResult } from '../core/search-engine';
 import { HybridSearchResult, HybridSearchEngine } from '../core/hybrid-search';
 import { getString } from '../utils/locale';
 import { Logger } from '../utils/logger';
-
-declare const Zotero: any;
+import { ZoteroAPI } from '../utils/zotero-api';
 
 // Union type for both result types
 type AnySearchResult = SearchResult | HybridSearchResult;
+const zoteroAPI = new ZoteroAPI();
 
 export interface ResultsTableColumn {
   dataKey: string;
@@ -269,19 +269,24 @@ export class SearchResultsTable {
       const hybridResult = result as HybridSearchResult;
       authors = hybridResult.creators || '';
       year = hybridResult.year;
-      title = hybridResult.title || 'Untitled';
+      // Read the live title so a legacy search fallback is not mistaken for a real title.
+      const item = localId !== undefined ? zoteroAPI.getItem(localId) : null;
+      title = item && (!result.itemKey || item.key === result.itemKey)
+        ? item.getField('title')
+        : hybridResult.title;
     } else {
       // SearchResult needs enrichment
       authors = enriched?.authors || (result as SearchResult).authors || [];
       year = enriched?.year || (result as SearchResult).year;
-      title = enriched?.title || result.title || 'Untitled';
+      title = enriched?.title ?? result.title;
     }
+    title ||= getString('search-untitled');
 
     // Mark orphan results (item not present in current Zotero library)
     if ((result as HybridSearchResult).itemStatus === 'item_not_found') {
       title = getString('search-itemNotFound');
     } else if (localId === undefined) {
-      title = `[Not synced] ${title}`;
+      title = getString('search-itemNotSynced', { title });
     }
     
     // Format the data for display

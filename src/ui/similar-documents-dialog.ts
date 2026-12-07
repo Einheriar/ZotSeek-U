@@ -229,7 +229,7 @@ class SimilarDocumentsDialog {
         const item = await Z.Items.getAsync(localId);
         if (item) {
           const enriched: any = {
-            title: item.getField('title') || result.title || 'Untitled',
+            title: item.getField('title'),
             authors: [],
             year: undefined,
           };
@@ -366,7 +366,7 @@ class SimilarDocumentsDialog {
     const localId = result.itemId;
     if (localId === undefined) {
       this.logger.warn(`Cannot open orphan result (${result.libraryKey}, ${result.itemKey})`);
-      this.setStatus('Item is not in your local Zotero library', 'error');
+      this.setStatus(getString('similar-itemNotInLocalLibrary'), 'error');
       return;
     }
     const Z = getZotero();

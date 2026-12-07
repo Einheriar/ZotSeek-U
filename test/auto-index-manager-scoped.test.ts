@@ -944,6 +944,7 @@ describe('scoped index reconciliation', () => {
     let writes = 0;
     let hasStoredFingerprint = true;
     let storedIndexingMode = 'abstract';
+    let providedScope: string | undefined;
     const store = {
       getIndexedIdentities: async () => [{ libraryKey: 'user', itemKey: paper.key }],
       getMetadata: async () => storedIndexingMode,
@@ -963,7 +964,10 @@ describe('scoped index reconciliation', () => {
       setStartupFingerprint: async () => { writes++; },
     };
     autoIndexManager.setVectorStore(store);
-    autoIndexManager.setItemProvider(async () => [paper]);
+    autoIndexManager.setItemProvider(async scope => {
+      providedScope = scope;
+      return [paper];
+    });
     autoIndexManager.setIndexCallback(async items => items.map(item => item.id));
     autoIndexManager.setNoteIndexCallback(async () => []);
 
@@ -992,12 +996,21 @@ describe('scoped index reconciliation', () => {
       assert.equal(invalid.outdated, 1);
       assert.equal(writes, 0);
 
-      autoIndexManager.setStartupConfigChangeCallback(() => 'update');
+      let loggedScope: string | undefined;
+      autoIndexManager.setStartupConfigChangeCallback((_, scope) => {
+        assert.equal(scope, 'user');
+        zotero.Prefs.set('zotseek.indexScope', 'all');
+        return 'update';
+      });
+      autoIndexManager.setStartupResultCallback((_, _startedAt, scope) => { loggedScope = scope; });
       const updated = await autoIndexManager.runNow({ promptForConfigChanges: true });
       assert.equal(updated.skipped, false);
       assert.equal(updated.rebuilt, 1);
       assert.equal(updated.failed, 0);
       assert.equal(writes, 1);
+      assert.equal(providedScope, 'user');
+      assert.equal(loggedScope, 'user');
+      autoIndexManager.setStartupResultCallback(null);
 
       // A legacy index without per-item fingerprints can still prove that its
       // persisted indexing mode differs. It must prompt and rebuild, not adopt
@@ -1018,6 +1031,7 @@ describe('scoped index reconciliation', () => {
       assert.equal(writes, 1);
     } finally {
       (textExtractor as any).extractChunksFromItem = originalExtract;
+      autoIndexManager.setStartupResultCallback(null);
       autoIndexManager.setStartupConfigChangeCallback(null);
       autoIndexManager.setIndexCallback(null);
       autoIndexManager.setNoteIndexCallback(null);

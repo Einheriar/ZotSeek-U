@@ -223,6 +223,8 @@ Completion notifications count checked, new, updated, removed, and failed items.
 
 The local activity archive lives at `zotseek-activity/YYYY-MM.json` under the Zotero data directory, grouped by the UTC month in which each task ended. The window reads enough monthly files to show 20 tasks. The original `zotseek-index-activity.json` is imported by task ID and preserved as a migration backup. Archived tasks are retained, and unreadable monthly files are preserved while readable records continue to appear. Log write failures are independent of the indexing outcome.
 
+New records store a stable indexing scope and display it in the current interface language when the window opens. A single collection keeps its name from the time of the task, and multiple collections are summarized by count. The window localizes scope text it can identify unambiguously in older records and displays the original text in other cases. Formatting the scope leaves the archived records intact.
+
 Every explicit index write/delete operation and startup/background reconciliation share one operation lease. While either side is active, the other exits before reading candidates or clearing a partition and reports the busy state. A rebuild retains the lease from coverage discovery through its final batch, preventing reconciliation from observing or advancing a partition between clear and completion.
 
 Full extraction and incremental Note replacement share the same Summary → at most 30 Notes → remaining PDF-slot allocator. A Note change on an already truncated Full item forces a whole-item rebuild with fresh PDF extraction so quota allocation, page coverage, and `wasTruncated` can converge again.

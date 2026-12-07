@@ -348,7 +348,7 @@ export class ZotSeekDialogVTable {
       const errorStack = error instanceof Error ? error.stack : '';
       this.logger.error('Failed to initialize dialog:', errorMessage);
       this.logger.error('Stack trace:', errorStack);
-      this.setStatus(`Failed to initialize dialog: ${errorMessage}`);
+      this.setStatus(getString('search-initFailed', { error: errorMessage }));
     }
   }
 
@@ -1212,7 +1212,7 @@ export class ZotSeekDialogVTable {
       // Keep dialog open so user can browse more results
     } catch (error) {
       this.logger.error('Failed to open item:', error);
-      this.setStatus('Failed to open item in Zotero');
+      this.setStatus(getString('search-openItemFailed'));
     }
   }
 
@@ -1326,14 +1326,14 @@ export class ZotSeekDialogVTable {
         collectionID: collectionId,
         logger: this.logger,
       });
-      this.setStatus(`Added ${addedCount} item${addedCount > 1 ? 's' : ''} to "${collectionName}"`);
+      this.setStatus(getString('search-addedToCollection', { count: addedCount, name: collectionName }));
     } catch (error: any) {
       const errorMsg = error?.message || error?.toString() || 'Unknown error';
       this.logger.error(`Failed to add items to collection: ${errorMsg}`);
       if (error?.stack) {
         Zotero.debug(`[ZotSeek] Stack: ${error.stack}`);
       }
-      this.setStatus('Failed to add items to collection');
+      this.setStatus(getString('search-addToCollectionFailed'));
     }
   }
 

@@ -49,7 +49,8 @@ import { autoIndexManager, IndexCallbackResult, type BatchIndexProgress, type In
 import { IndexJobQueue, IndexJobRunError, type IndexJobProgress, type IndexJobRequest } from './core/index-job-queue';
 import { ModelIndexCleanup } from './core/model-index-cleanup';
 import { vectorStoreSQLite } from './core/vector-store-sqlite';
-import { createIndexActivityID, saveIndexActivity, shouldRecordIndexActivity, type IndexActivityKind, type IndexItemAttempt } from './core/index-activity';
+import { createIndexActivityID, saveIndexActivity, shouldRecordIndexActivity, type IndexActivityKind,
+  type IndexActivityScope, type IndexItemAttempt } from './core/index-activity';
 import { openIndexActivity } from './ui/index-activity';
 import { getIndexedChunkStrategy, preservesIndexedPdfText } from './core/chunk-strategy-update';
 import {
@@ -79,7 +80,7 @@ import {
 import { planModeTransitionReuse } from './core/index-mode-transition';
 import { indexFreshnessNotifier } from './core/index-freshness-notifier';
 import { metadataIdentityCache } from './core/metadata-identity-cache';
-import { getString } from './utils/locale';
+import { getIndexingModeLabel, getString } from './utils/locale';
 // Use stable progress window from toolkit to avoid crashes
 import { StableProgressWindow, showQuickNotification } from './utils/stable-progress';
 import { addIndexTruncationWarning, closeDesktopNotifications, createDesktopProgressWindow, createIndexProgressHost } from './utils/index-progress-notification';
@@ -172,7 +173,7 @@ interface IndexingExecutionOptions {
   updateChunkStrategy?: boolean;
   strategyScopeChecked?: boolean;
   activityKind?: IndexActivityKind;
-  activityScope?: string;
+  activityScope?: IndexActivityScope;
   reportInSummary?: boolean;
   expectedModelId?: string;
   expectedMode?: IndexingMode;
@@ -238,6 +239,13 @@ const IDLE_COMPACT_MIN_BYTES = 10 * 1024 * 1024;
  * if the run was interrupted (cancel, crash, sleep, plugin reload).
  */
 type BulkScope = BulkIndexScope;
+
+type IndexActivityTarget = {
+  items: any[];
+  bulkScope?: BulkScope;
+  scopeLabel: string;
+  activityScope: IndexActivityScope;
+};
 
 type ModeTransitionReuseState = {
   reusableByItem: Map<number, Map<number, PaperEmbedding>>;
@@ -977,32 +985,34 @@ class ZotSeekPlugin {
     // user whether to resume. Cheap to compute (no embedding work yet).
     let items: any[] = [];
     let label = '';
+    let activityScope: IndexActivityScope;
     try {
       if (scope.type === 'all-libraries') {
         items = await this.zoteroAPI.getAllLibraryItems();
         label = getString('resume-scopeLibrary');
+        activityScope = { type: 'all-libraries' };
       } else if (scope.type === 'library') {
         items = await this.zoteroAPI.getLibraryItems(scope.libraryId);
-        const userLibraryID = Z.Libraries.userLibraryID;
-        label = scope.libraryId === userLibraryID
-          ? getString('resume-scopeUserLibrary')
-          : getString('resume-scopeLibrary');
+        const personal = scope.libraryId === Z.Libraries.userLibraryID;
+        label = getString(personal ? 'resume-scopeUserLibrary' : 'resume-scopeLibrary');
+        activityScope = { type: personal ? 'user-library' : 'library' };
       } else if (scope.type === 'collections') {
         // Same helper as onIndexCollection, so the two can never drift.
         items = await collectCollectionItems(this.zoteroAPI, scope.collections, true);
         label = getString('resume-scopeCollections', { count: scope.collections.length });
+        activityScope = { type: 'collections', count: scope.collections.length };
       } else if (scope.type === 'items') {
         const localIDs = scope.items
           .map(identity => localItemIDFromIdentity(identity))
           .filter((id): id is number => id !== null);
         items = localIDs.length > 0 ? await Z.Items.getAsync(localIDs) : [];
         label = getString('resume-scopeItems');
+        activityScope = { type: 'items' };
       } else {
         items = await this.zoteroAPI.getCollectionItems(scope.collectionId, scope.libraryId, true);
         const collection = await Z.Collections.getAsync(scope.collectionId);
-        label = collection?.name
-          ? getString('resume-scopeCollection', { name: collection.name })
-          : getString('resume-scopeCollection', { name: '?' });
+        label = getString('resume-scopeCollection', { name: collection?.name || '?' });
+        activityScope = { type: 'collection', name: collection?.name };
       }
     } catch (e: any) {
       this.logger.debug(`checkAndOfferResume: could not rebuild scope: ${e?.message || e}`);
@@ -1044,14 +1054,14 @@ class ZotSeekPlugin {
       if (status) {
         const expectedMode = getIndexingMode(Z);
         const ordinary = await this.offerChunkStrategyUpdate(status, {
-          items: scopedItems, scopeLabel: label, bulkScope: scope, confirmed: true, ordinaryIfEmpty: true,
+          items: scopedItems, scopeLabel: label, bulkScope: scope, activityScope, confirmed: true, ordinaryIfEmpty: true,
         });
         if (ordinary) await this.indexItems(ordinary.safeItems, scope, false, undefined, {
-          strategyScopeChecked: true, expectedModelId: status.modelId, expectedMode, activityScope: label,
+          strategyScopeChecked: true, expectedModelId: status.modelId, expectedMode, activityScope,
         });
       }
     } else {
-      await this.indexItems(scopedItems, scope, false, undefined, { activityScope: label });
+      await this.indexItems(scopedItems, scope, false, undefined, { activityScope });
     }
     return true;
   }
@@ -1064,16 +1074,16 @@ class ZotSeekPlugin {
     autoIndexManager.setNoteIndexCallback(async (items: any[]) => {
       return this.indexNoteChangesSilent(items);
     });
-    autoIndexManager.setItemProvider(async () => {
+    autoIndexManager.setItemProvider(async scope => {
       const Z = getZotero();
       if (!Z) return [];
-      return this.getIndexScope() === 'all'
+      return scope === 'all'
         ? this.zoteroAPI.getAllLibraryItems()
         : this.zoteroAPI.getLibraryItems(Z.Libraries.userLibraryID);
     });
-    autoIndexManager.setStartupConfigChangeCallback(({ affected, rebuildRequired, reason }) => {
+    autoIndexManager.setStartupConfigChangeCallback(({ affected, rebuildRequired, reason }, scope) => {
       const Z = getZotero();
-      const scopeLabel = this.getIndexScope() === 'all'
+      const scopeLabel = scope === 'all'
         ? getString('indexing-scopeAll')
         : getString('indexing-scopeUser');
       const confirmed = openIndexConfirmationPrompt(
@@ -1101,8 +1111,8 @@ class ZotSeekPlugin {
       // explicit scoped reconciliation.
       itemTreeIndexColumn.invalidate();
     });
-    autoIndexManager.setStartupResultCallback((result, startedAt) => this.reportIndexActivity(
-      result, 'startup', getString(this.getIndexScope() === 'all' ? 'indexing-scopeAll' : 'indexing-scopeUser'),
+    autoIndexManager.setStartupResultCallback((result, startedAt, scope) => this.reportIndexActivity(
+      result, 'startup', { type: scope === 'all' ? 'all-libraries' : 'user-library' },
       startedAt, result.indexedNew + result.rebuilt + result.baselined + result.removed + result.failed > 0,
     ));
 
@@ -1207,7 +1217,7 @@ class ZotSeekPlugin {
 
   private async offerChunkStrategyUpdate(
     status: { modelId: string; metadataKey: string; storedVersion?: number },
-    requested?: { items: any[]; scopeLabel: string; bulkScope?: BulkScope; selected?: boolean; confirmed?: boolean; ordinaryIfEmpty?: boolean },
+    requested?: IndexActivityTarget & { selected?: boolean; confirmed?: boolean; ordinaryIfEmpty?: boolean },
   ): Promise<{ safeItems: any[] } | null> {
     const store = this.vectorStore;
     const Z = getZotero();
@@ -1292,7 +1302,7 @@ class ZotSeekPlugin {
       }
       itemTreeIndexColumn.invalidate();
       await store.prepareLexicalIndex();
-      await this.reportIndexActivity(result, 'strategy', target.scopeLabel, startedAt, false);
+      await this.reportIndexActivity(result, 'strategy', target.activityScope, startedAt, false);
       if (bulkScope) this.clearCompletedBulkScope(bulkScope, result);
       if (result.skipped || result.paused) return null;
       const kept = result.activity?.filter(item => item.reason).length ?? 0;
@@ -1325,7 +1335,7 @@ class ZotSeekPlugin {
   }
 
   private async reportIndexActivity(
-    result: StartupCheckResult, kind: IndexActivityKind, scope: string, startedAt: string, show: boolean,
+    result: StartupCheckResult, kind: IndexActivityKind, scope: IndexActivityScope, startedAt: string, show: boolean,
   ): Promise<void> {
     const items = result.activity ?? [];
     const updated = result.rebuilt + result.notesUpdated + result.baselined;
@@ -1630,8 +1640,9 @@ class ZotSeekPlugin {
       }
     } catch (error: any) {
       this.logger.error(`Failed to clear index: ${error}`);
-      progressWindow.error(`Failed to clear index: ${error.message || error}`, true);
-      this.showAlert(`Failed to clear index: ${error.message || error}`);
+      const message = getString('indexing-clearFailed', { error: String(error?.message || error) });
+      progressWindow.error(message, true);
+      this.showAlert(message);
     } finally {
       this.endIndexOperation(operationToken);
     }
@@ -1707,7 +1718,7 @@ class ZotSeekPlugin {
 
     // On a routine cloud rebuild each item replaces its previous index only after success.
     if (!clearsModelIndex) {
-      await this.indexItems(target.items, target.bulkScope, true, undefined, { activityKind: 'rebuild', activityScope: target.scopeLabel });
+      await this.indexItems(target.items, target.bulkScope, true, undefined, { activityKind: 'rebuild', activityScope: target.activityScope });
       return;
     }
 
@@ -1740,13 +1751,14 @@ class ZotSeekPlugin {
 
         // Record the confirmed scope for pause/failure recovery.
         await this.indexItems(target.items, target.bulkScope, false, operationToken, {
-          activityKind: 'rebuild', activityScope: target.scopeLabel,
+          activityKind: 'rebuild', activityScope: target.activityScope,
         });
       }
     } catch (error: any) {
       this.logger.error(`Failed to rebuild index: ${error}`);
-      progressWindow.error(`Failed to rebuild index: ${error.message || error}`, true);
-      this.showAlert(`Failed to rebuild index: ${error.message || error}`);
+      const message = getString('indexing-rebuildFailed', { error: String(error?.message || error) });
+      progressWindow.error(message, true);
+      this.showAlert(message);
     } finally {
       this.endIndexOperation(operationToken);
     }
@@ -1980,21 +1992,24 @@ class ZotSeekPlugin {
     const scope: BulkScope | undefined = identities.length > 0
       ? { type: 'items', items: identities }
       : undefined;
-    await this.indexRequestedItems(selectedItems, scope, getString('resume-scopeItems'), true);
+    await this.indexRequestedItems({
+      items: selectedItems, bulkScope: scope, scopeLabel: getString('resume-scopeItems'), activityScope: { type: 'items' },
+    }, true);
   }
 
-  private async indexRequestedItems(items: any[], scope: BulkScope | undefined, scopeLabel: string, selected = false): Promise<void> {
+  private async indexRequestedItems(target: IndexActivityTarget, selected = false): Promise<void> {
+    const { items, bulkScope, activityScope } = target;
     if (await this.ensureChunkStrategyWritable(false)) {
-      await this.indexItems(items, scope, false, undefined, { activityScope: scopeLabel });
+      await this.indexItems(items, bulkScope, false, undefined, { activityScope });
       return;
     }
     const status = await this.getActiveChunkStrategyStatus();
     if (!status) return;
     const mode = getIndexingMode(getZotero());
-    const result = await this.offerChunkStrategyUpdate(status, { items, scopeLabel, bulkScope: scope, selected, ordinaryIfEmpty: true });
+    const result = await this.offerChunkStrategyUpdate(status, { ...target, selected, ordinaryIfEmpty: true });
     if (result) {
-      await this.indexItems(result.safeItems, scope, false, undefined, {
-        strategyScopeChecked: true, expectedModelId: status.modelId, expectedMode: mode, activityScope: scopeLabel,
+      await this.indexItems(result.safeItems, bulkScope, false, undefined, {
+        strategyScopeChecked: true, expectedModelId: status.modelId, expectedMode: mode, activityScope,
       });
     }
   }
@@ -2448,7 +2463,10 @@ class ZotSeekPlugin {
     const scopeLabel = collections.length === 1
       ? getString('indexing-scopeCollection', { name: collections[0].name })
       : getString('resume-scopeCollections', { count: collections.length });
-    await this.indexRequestedItems(items, scope, scopeLabel);
+    const activityScope: IndexActivityScope = collections.length === 1
+      ? { type: 'collection', name: collections[0].name }
+      : { type: 'collections', count: collections.length };
+    await this.indexRequestedItems({ items, bulkScope: scope, scopeLabel, activityScope });
   }
 
   /**
@@ -2467,11 +2485,7 @@ class ZotSeekPlugin {
   }
 
   /** Resolve the current library scope once so confirmation and execution agree. */
-  private async getLibraryIndexTarget(): Promise<{
-    items: any[];
-    bulkScope: BulkScope;
-    scopeLabel: string;
-  } | null> {
+  private async getLibraryIndexTarget(): Promise<(IndexActivityTarget & { bulkScope: BulkScope }) | null> {
     const Z = getZotero();
     if (!Z) return null;
     if (this.getIndexScope() === 'all') {
@@ -2479,6 +2493,7 @@ class ZotSeekPlugin {
         items: await this.zoteroAPI.getAllLibraryItems(),
         bulkScope: { type: 'all-libraries' },
         scopeLabel: getString('indexing-scopeAll'),
+        activityScope: { type: 'all-libraries' },
       };
     }
     const libraryId = Z.Libraries.userLibraryID;
@@ -2486,6 +2501,7 @@ class ZotSeekPlugin {
       items: await this.zoteroAPI.getLibraryItems(libraryId),
       bulkScope: { type: 'library', libraryId },
       scopeLabel: getString('indexing-scopeUser'),
+      activityScope: { type: 'user-library' },
     };
   }
 
@@ -2508,7 +2524,7 @@ class ZotSeekPlugin {
 
     const target = await this.getLibraryIndexTarget();
     if (!target) return;
-    const { items, bulkScope, scopeLabel } = target;
+    const { items, bulkScope, activityScope } = target;
     this.logger.info(`Found ${items.length} items to index`);
 
     const modelId = getActiveModelId();
@@ -2528,9 +2544,9 @@ class ZotSeekPlugin {
 
     if (!await this.ensureChunkStrategyWritable(false)) {
       const status = await this.getActiveChunkStrategyStatus();
-      if (!status || !await this.offerChunkStrategyUpdate(status, { items, scopeLabel, bulkScope, confirmed: true })) return;
+      if (!status || !await this.offerChunkStrategyUpdate(status, { ...target, confirmed: true })) return;
     }
-    await this.indexItems(items, bulkScope, false, undefined, { activityScope: scopeLabel });
+    await this.indexItems(items, bulkScope, false, undefined, { activityScope });
   }
 
   /**
@@ -2707,7 +2723,7 @@ class ZotSeekPlugin {
       if (recoverableScope) this.clearCompletedBulkScope(recoverableScope, result);
       if (!executionOptions.headless && !result.skipped) await this.reportIndexActivity(
         result, executionOptions.activityKind ?? 'update',
-        executionOptions.activityScope ?? getString('resume-scopeItems'), startedAt, true,
+        executionOptions.activityScope ?? { type: 'items' }, startedAt, true,
       );
       return result;
     } catch (error: any) {
@@ -2863,7 +2879,8 @@ class ZotSeekPlugin {
         throw new Error('Index configuration changed before extraction started.');
       }
       this.logger.info(`Indexing mode: ${indexingMode}`);
-      progressWindow.addLine(getString('indexing-mode', { mode: indexingMode }));
+      const indexingModeLabel = getIndexingModeLabel(indexingMode);
+      progressWindow.addLine(getString('indexing-mode', { mode: indexingModeLabel }));
 
       // === PHASE 1: Keep only valid candidates. Freshness was already
       // assessed by AutoIndexManager, so existing items here need rebuilding. ===
@@ -2934,7 +2951,7 @@ class ZotSeekPlugin {
             throw new Error('Cancelled by user');
           }
           progressWindow.updateProgressWithETA(
-            `Batch ${batchNumber}/${totalBatches}: ${progress.currentTitle}`,
+            getString('indexing-batchExtractingItem', { current: batchNumber, total: totalBatches, title: progress.currentTitle }),
             batchStart + progress.current,
             itemsToIndex.length
           );
@@ -3195,7 +3212,7 @@ class ZotSeekPlugin {
       }
       // Show completion for callers that own no summary.
       progressWindow.setHeadline(getString('indexing-complete'));
-      progressWindow.addLine(getString('indexing-completeMode', { mode: indexingMode }), 'chrome://zotero/skin/tick.png');
+      progressWindow.addLine(getString('indexing-completeMode', { mode: indexingModeLabel }), 'chrome://zotero/skin/tick.png');
       progressWindow.addLine(getString('indexing-completeNew', { count: totalItemsIndexed }), 'chrome://zotero/skin/tick.png');
       progressWindow.addLine(getString('indexing-completeChunks', { count: totalChunksIndexed }), 'chrome://zotero/skin/tick.png');
       progressWindow.addLine(getString('indexing-completeAvg', { avg: avgChunksPerItem }), 'chrome://zotero/skin/tick.png');
@@ -3290,14 +3307,15 @@ class ZotSeekPlugin {
     const progressWin = createDesktopProgressWindow(true, desktopHost);
     progressWin.changeHeadline(getString('indexing-progressTitle'));
 
-    // Get truncated title for display (max 35 chars)
-    const firstTitle = items[0]?.getField?.('title') || 'item';
-    const truncTitle = firstTitle.length > 35 ? firstTitle.substring(0, 32) + '...' : firstTitle;
-    const displayText = items.length === 1 ? truncTitle : `${items.length} items`;
+    // Use the document title for one named item and a localized count otherwise.
+    const firstTitle = items.length === 1 ? items[0]?.getField?.('title') : '';
+    const progressText = firstTitle
+      ? getString('indexing-progressItem', { title: firstTitle.length > 35 ? firstTitle.substring(0, 32) + '...' : firstTitle })
+      : getString('indexing-progressItems', { count: items.length });
 
     const itemRow = new progressWin.ItemProgress(
       'chrome://zotero/skin/spinner-16px.png',
-      getString('indexing-progressItem', { title: displayText })
+      progressText
     );
     progressWin.show();
     const successfulItemIds: number[] = [];

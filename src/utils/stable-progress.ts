@@ -6,6 +6,7 @@
 import { ProgressWindowHelper } from 'zotero-plugin-toolkit';
 import { addIndexNotificationAction, addIndexTruncationWarning, addIndexWarning, createIndexProgressHost, type IndexProgressHost } from './index-progress-notification';
 import { Logger } from './logger';
+import { getString } from './locale';
 
 // Set default icon for all progress windows
 ProgressWindowHelper.setIconURI(
@@ -666,12 +667,8 @@ export class StableProgressWindow {
     const elapsed = Date.now() - this.startTime - this.totalPausedMs - currentPause;
     const avgTimePerItem = elapsed / current;
     const remaining = total - current;
-    const etaMs = remaining * avgTimePerItem;
-    
-    const etaMin = Math.floor(etaMs / 60000);
-    const etaSec = Math.floor((etaMs % 60000) / 1000);
-    
-    return etaMin > 0 ? `${etaMin}m ${etaSec}s` : `${etaSec}s`;
+    const seconds = Math.max(0, Math.floor(remaining * avgTimePerItem / 1000));
+    return getString('indexing-progressEta', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 });
   }
   
   /**
@@ -682,8 +679,8 @@ export class StableProgressWindow {
     const eta = this.formatETA(current, total);
     
     const additionalInfo = [
-      `${current}/${total} items`,
-      eta ? `ETA: ${eta}` : ''
+      getString('indexing-progressCount', { current, total }),
+      eta,
     ].filter(Boolean);
     
     this.updateProgress(text, percent, additionalInfo);
@@ -700,7 +697,7 @@ export function showQuickNotification(
 ): void {
   try {
     const host = createIndexProgressHost();
-    const progress = new ProgressWindowHelper('Semantic Search', { closeOnClick: true, window: host.window });
+    const progress = new ProgressWindowHelper(getString('indexing-title'), { closeOnClick: true, window: host.window });
     host.manage(progress.win);
     progress
       .createLine({

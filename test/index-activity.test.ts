@@ -3,14 +3,15 @@ import { test } from 'node:test';
 import { basename, dirname, join } from 'node:path/posix';
 import { readIndexActivity, saveIndexActivity, shouldRecordIndexActivity,
   type IndexActivity } from '../src/core/index-activity';
+import { formatIndexActivityScope } from '../src/ui/index-activity-scope';
 
 const root = '/library';
 const archive = root + '/zotseek-activity';
 const legacy = root + '/zotseek-index-activity.json';
 const path = (month: string) => `${archive}/${month}.json`;
 
-function task(id: string, date = '2026-12-01T00:00:00.000Z'): IndexActivity {
-  return { id, kind: 'update', scope: 'My library', startedAt: date, endedAt: date, paused: false,
+function task(id: string, date = '2026-12-01T00:00:00.000Z'): Parameters<typeof saveIndexActivity>[0] {
+  return { id, kind: 'update', scope: { type: 'user-library' }, startedAt: date, endedAt: date, paused: false,
     interrupted: false, checked: 2, removed: 0, items: [] };
 }
 
@@ -57,8 +58,8 @@ test('fresh history creates no folder until first write and only reads enough mo
 
 test('legacy migration is retryable across months and preserves the original history and older schema', async () => {
   const fake = files();
-  const older = { ...task('older', '2026-11-30T23:59:59Z'), paused: true };
-  const current = task('current');
+  const older = { ...task('older', '2026-11-30T23:59:59Z'), scope: '您的个人文献库', paused: true };
+  const current = { ...task('current'), scope: 'Unidentified scope' };
   const original = JSON.stringify([current, older]);
   fake.values.set(legacy, original);
   fake.deny(path('2026-11'));
@@ -75,6 +76,61 @@ test('legacy migration is retryable across months and preserves the original his
   assert.equal(fake.values.get(legacy), original);
   assert.equal(recovered.tasks[0].summary, undefined);
   assert.deepEqual(await readIndexActivity(), recovered);
+});
+
+test('new tasks store stable scope data and coexist with existing text-only records in the same month', async () => {
+  const fake = files();
+  const original = { ...task('old'), scope: '您的个人文献库' };
+  fake.values.set(path('2026-12'), JSON.stringify({ version: 1, tasks: [original] }));
+  const named = ' 研究合集「学习」 & Project A ';
+  await saveIndexActivity({ ...task('named'), scope: { type: 'collection', name: named } });
+  await saveIndexActivity({ ...task('new'), scope: { type: 'collections', count: 4 } });
+  const bytes = fake.values.get(path('2026-12'));
+  const { tasks, partial } = await readIndexActivity();
+  assert.equal(partial, false);
+  assert.deepEqual(tasks.find(entry => entry.id === 'old'), original);
+  assert.deepEqual(tasks.find(entry => entry.id === 'named')?.scopeDetails, { type: 'collection', name: named });
+  assert.equal(tasks.find(entry => entry.id === 'named')?.scope, named);
+  assert.deepEqual(tasks.find(entry => entry.id === 'new')?.scopeDetails, { type: 'collections', count: 4 });
+  assert.equal(tasks.find(entry => entry.id === 'new')?.scope, 'collections');
+  assert.equal(fake.values.get(path('2026-12')), bytes);
+});
+
+test('activity scopes use the current language and recognize only known legacy labels', () => {
+  const english = (key: string, args?: Record<string, string | number>) => {
+    if (key === 'indexing-activityScopeUser') return 'My Library';
+    if (key === 'indexing-activityScopeAll') return 'All libraries';
+    if (key === 'indexing-activityScopeNamedCollection') return 'Collection: ' + args?.name;
+    if (key === 'indexing-activityScopeCollections') return 'Selected collections: ' + args?.count;
+    if (key === 'indexing-activityScopeItems') return 'Selected items';
+    throw new Error(key);
+  };
+  const chinese = (key: string) => {
+    assert.equal(key, 'indexing-activityScopeUser');
+    return '我的文献库';
+  };
+  for (const [text, details] of [
+    ['user-library', { type: 'user-library' }],
+    ['您的个人文献库', undefined],
+    ['Ihre persönliche Bibliothek', undefined],
+  ] as const) {
+    assert.equal(formatIndexActivityScope(text, details, english), 'My Library');
+    assert.equal(formatIndexActivityScope(text, details, chinese), '我的文献库');
+  }
+  assert.equal(formatIndexActivityScope('всех ваших библиотек (личных и групповых)', undefined, english), 'All libraries');
+  assert.equal(formatIndexActivityScope('選択項目の範囲', undefined, english), 'Selected items');
+  assert.equal(formatIndexActivityScope('选定的 \u20683\u2069 个合集', undefined, english), 'Selected collections: 3');
+  const grouped = new Intl.NumberFormat('fr-FR').format(1234);
+  assert.equal(formatIndexActivityScope(`les ${grouped} collections sélectionnées`, undefined, english), 'Selected collections: 1234');
+  const name = ' 我的文献库「原名」 & 資料 ';
+  assert.equal(formatIndexActivityScope(`「\u2068${name}\u2069」合集`, undefined, english), 'Collection: ' + name);
+  assert.equal(formatIndexActivityScope('your personal library', { type: 'collection', name: 'your personal library' }, english),
+    'Collection: your personal library');
+  for (const text of ['您的文献库', 'your libraries', '「?」合集', '选定的 12.3 个合集', '  Unidentified scope  ']) {
+    assert.equal(formatIndexActivityScope(text, undefined, english), text);
+  }
+  assert.equal(formatIndexActivityScope('your personal library', { type: 'future-scope' }, english), 'your personal library');
+  assert.equal(formatIndexActivityScope('Bad scope', { type: 'collections', count: -1 }, english), 'Bad scope');
 });
 
 test('bad archives are kept and do not prevent other months from being read or written', async () => {

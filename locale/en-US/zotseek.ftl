@@ -254,6 +254,23 @@ zotseek-pref-healthPurgeConfirmMsg = This will permanently delete embeddings for
 zotseek-pref-healthPurgeDoneTitle = Orphans Purged
 zotseek-pref-healthPurgeDoneMsg = Removed { $count } unresolved entries.
 zotseek-pref-healthPurgeFailedTitle = Purge Failed
+zotseek-pref-modelCoverageNoItems = No items indexed yet.
+zotseek-pref-modelCoverage = Searchable with the active model: { $covered } of { $total } items.
+zotseek-pref-modelServerEntry = Local Server ({ $model }) · { $dimensions }d · { $url }
+zotseek-pref-modelIndexStats = Items: { $items } · Chunks: { $chunks } · { $size }
+zotseek-pref-modelNotIndexed = Not indexed
+zotseek-pref-modelConfiguredInJson = Configured in JSON
+zotseek-pref-modelServerEditHint = Edit the server model template and restart Zotero to change this entry.
+zotseek-pref-modelBundledRemovalHint = This built-in model is included with ZotSeek and cannot be removed.
+zotseek-pref-modelActiveRemovalHint = Switch to a different model before removing the active model.
+zotseek-pref-modelTemplate = Template
+zotseek-pref-modelActive = Active
+zotseek-pref-manageModelsNote = Remove deletes an installed local model and its embeddings. Local Server entries are managed in the JSON template. Cloud is configured below.
+zotseek-pref-modelSwitchIndexing = Finish or cancel the current indexing run before switching models.
+zotseek-pref-compactDatabaseReclaim =
+    .label = Compact Database (reclaim { $size })
+zotseek-pref-excludeTagPlaceholder =
+    .placeholder = Enter tag name
 
 ## Search dialog
 
@@ -374,6 +391,7 @@ zotseek-similar-close =
     .label = Close
 zotseek-similar-initFailed = Failed to initialize: { $error }
 zotseek-similar-noSource = No source document selected
+zotseek-similar-itemNotInLocalLibrary = This item is not in your local Zotero library.
 zotseek-similar-finding = Finding similar documents...
 zotseek-similar-loadingModel = Loading AI model...
 zotseek-similar-searching = Searching...
@@ -494,6 +512,16 @@ zotseek-indexing-pausingAction = Pausing…
 zotseek-indexing-pauseTooltip = Stop after the current safe checkpoint and resume next time Zotero starts
 zotseek-indexing-paused = Indexing paused. ZotSeek will offer to resume this exact scope the next time Zotero starts.
 zotseek-indexing-failed = Indexing failed: { $error }
+zotseek-indexing-clearFailed = Unable to clear the index: { $error }
+zotseek-indexing-rebuildFailed = Unable to rebuild the index: { $error }
+zotseek-indexing-batchExtractingItem = Batch { $current }/{ $total }: { $title }
+zotseek-indexing-progressItems = Indexing items: { $count }
+zotseek-indexing-progressCount = Items processed: { $current }/{ $total }
+zotseek-indexing-progressEta =
+    { $minutes ->
+        [0] Estimated time remaining: { $seconds } s
+       *[other] Estimated time remaining: { $minutes } min { $seconds } s
+    }
 zotseek-indexing-progressTitle = ZotSeek
 zotseek-indexing-progressItem = Indexing: { $title }
 zotseek-indexing-progressLoadingModel = Loading model...
@@ -676,6 +704,14 @@ zotseek-brief-wizard-failed = Generation failed. No prompt files were activated.
 zotseek-brief-wizard-open-failed = Unable to open the prompt file location.
 zotseek-brief-wizard-init-failed = Unable to start the literature brief prompt wizard.
 zotseek-search-itemNotFound = Item not found
+zotseek-search-extraQueryPlaceholder =
+    .placeholder = Enter query { $number }…
+zotseek-search-initFailed = Failed to initialize the search window: { $error }
+zotseek-search-openItemFailed = Failed to open the item in Zotero.
+zotseek-search-addedToCollection = Items added to “{ $name }”: { $count }
+zotseek-search-addToCollectionFailed = Failed to add items to the collection.
+zotseek-search-untitled = Untitled
+zotseek-search-itemNotSynced = [Not synced] { $title }
 zotseek-pref-brief-refresh-models = Refresh models
 zotseek-pref-brief-models-loading = Loading models available to the current provider…
 zotseek-pref-brief-models-loaded = Loaded { $count } candidate models; a connection test is still required.
@@ -865,6 +901,13 @@ zotseek-indexing-activityKind-rebuild = Rebuild index
 zotseek-indexing-activityKind-startup = Startup index check
 
 zotseek-indexing-activityKind-strategy = Chunking strategy update
+zotseek-indexing-activityScopeUser = My Library
+zotseek-indexing-activityScopeAll = All libraries (personal and group)
+zotseek-indexing-activityScopeLibrary = Library
+zotseek-indexing-activityScopeItems = Selected items
+zotseek-indexing-activityScopeCollection = Collection
+zotseek-indexing-activityScopeNamedCollection = Collection “{ $name }”
+zotseek-indexing-activityScopeCollections = Selected collections: { $count }
 
 zotseek-indexing-removeConfirmTitle = Remove ZotSeek Indexes
 
