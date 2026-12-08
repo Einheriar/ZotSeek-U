@@ -1,7 +1,29 @@
-/** Small prompt adapters for Cloud consent and password-style BYOK entry. */
+/** Small prompt adapters for Cloud provider selection, consent and BYOK entry. */
+import { CLOUD_PROVIDER_OPTIONS, type CloudProviderId } from '../core/cloud-model-config';
 
 declare const ChromeUtils: any;
 declare const Services: any;
+
+interface ProviderSelectPrompt {
+  select(parent: unknown, title: string, message: string, labels: string[], selected: { value: number }): boolean;
+}
+
+export function promptForCloudProvider(
+  prompt: ProviderSelectPrompt,
+  parent: unknown,
+  labels: { title: string; message: string; custom: string },
+  current: CloudProviderId,
+): CloudProviderId | null {
+  // Gecko preselects the first row. Keep the user's current choice first.
+  const options = [
+    ...CLOUD_PROVIDER_OPTIONS.filter(option => option.id === current),
+    ...CLOUD_PROVIDER_OPTIONS.filter(option => option.id !== current),
+  ];
+  const selected = { value: -1 };
+  const choices = options.map(option => option.id === 'custom-openai-compatible' ? labels.custom : option.label);
+  if (!prompt.select(parent, labels.title, labels.message, choices, selected)) return null;
+  return options[selected.value]?.id ?? null;
+}
 
 export interface PromptServiceLike {
   confirm(parent: unknown, title: string, message: string): boolean;

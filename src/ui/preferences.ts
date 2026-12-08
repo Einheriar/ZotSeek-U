@@ -88,7 +88,7 @@ import {
   getCloudCredentialRevision,
   maskCloudApiKey,
 } from '../core/cloud-credential-store';
-import { promptForCloudApiKey } from './cloud-model-prompt';
+import { promptForCloudApiKey, promptForCloudProvider } from './cloud-model-prompt';
 import { openIndexConfirmationPrompt } from './index-config-change-prompt';
 import { openIndexActivity } from './index-activity';
 import { briefService } from '../core/brief-service';
@@ -104,6 +104,8 @@ import {
 
 declare const Services: any;
 declare const Zotero: any;
+
+const CLOUD_PROVIDER_CONFIRMED_PREF = 'zotseek.cloud.providerConfirmed';
 
 /** Re-entrancy guard: prevents two rapid model-change events from racing. */
 let modelSwitchInProgress = false;
@@ -375,9 +377,15 @@ function saveCloudSettingsFromUI(doc: any): ReturnType<typeof getCloudModelSetti
 }
 
 async function promptAndSaveCloudApiKey(doc: any): Promise<boolean> {
-  const provider = getCloudModelSettings().provider;
+  const settings = getCloudModelSettings();
+  const { provider } = settings;
+  const fingerprint = cloudConnectionFingerprint(settings);
+  const window = doc.defaultView;
+  const stillSelected = () => !!window && !window.closed &&
+    cloudConnectionFingerprint(getCloudModelSettings()) === fingerprint;
   try {
     const previous = await cloudCredentialStore.get(provider);
+    if (!stillSelected()) return false;
     const args = { provider: getCloudProviderLabel(provider) };
     const replacing = !!previous;
     const message = getString(replacing ? 'pref-cloudReplaceApiKeyMessage' : 'pref-cloudApiKeyPromptMessage', args);
@@ -390,7 +398,7 @@ async function promptAndSaveCloudApiKey(doc: any): Promise<boolean> {
         : message,
       { accept: getString('pref-cloudApiKeyAccept'), cancel: getString('indexing-confirmCancel') },
     );
-    if (!apiKey || apiKey === previous || getCloudModelSettings().provider !== provider) return false;
+    if (!apiKey || apiKey === previous || !stillSelected()) return false;
     await cloudCredentialStore.set(apiKey, provider);
     if (briefService.isBusy()) briefService.cancelAll();
     setCloudConnectionVerified(false, provider);
@@ -424,8 +432,9 @@ function ensureCloudDisclosure(doc: any, settings: CloudModelSettings): boolean 
   return true;
 }
 
-async function testCloudConnection(doc: any): Promise<boolean> {
-  const settings = await commitModelConfiguration(() => docAlive(doc) ? saveCloudSettingsFromUI(doc) : null);
+async function testCloudConnection(doc: any, confirmedSettings?: CloudModelSettings): Promise<boolean> {
+  const settings = confirmedSettings ??
+    await commitModelConfiguration(() => docAlive(doc) ? saveCloudSettingsFromUI(doc) : null);
   if (!settings) return false;
   if (!settings.configured) {
     setCloudStatus(doc, getString('pref-cloudUnconfigured'));
@@ -473,19 +482,92 @@ async function testCloudConnection(doc: any): Promise<boolean> {
   }
 }
 
+async function refreshCloudDependents(doc: any): Promise<void> {
+  if (getActiveModelSelectionId() === CLOUD_SLOT_SELECTION_ID) embeddingPipeline.reset();
+  autoIndexManager.reload();
+  if (!docAlive(doc)) return;
+  await populateModelMenu(doc);
+  refreshModelInputPolicy(doc);
+  await renderCoverage(doc);
+}
+
+async function refreshAfterCloudProviderChange(doc: any): Promise<void> {
+  const preview = doc.getElementById('zotseek-cloud-key-preview');
+  if (preview) preview.textContent = '';
+  briefModelSuggestions = [];
+  briefModelSuggestionProvider = '';
+  briefModelDiscoveryGeneration++;
+  briefService.cancelAll();
+  await renderCloudSettings(doc);
+  await refreshCloudDependents(doc);
+  if (docAlive(doc)) await renderBriefSettings(doc);
+}
+
+function revealCloudSettings(doc: any, showAdvanced = false): void {
+  const models = doc.getElementById('zotseek-group-models');
+  const cloud = doc.getElementById('zotseek-cloud-settings');
+  const advanced = doc.getElementById('zotseek-cloud-advanced-settings');
+  if (models) models.open = true;
+  if (cloud) cloud.open = true;
+  if (showAdvanced && advanced) advanced.open = true;
+  cloud?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+
 async function prepareCloudSelection(doc: any): Promise<boolean> {
-  const settings = getCloudModelSettings();
+  const window = doc.defaultView;
+  if (!window || window.closed) return false;
+  let settings = getCloudModelSettings();
+  let providerChanged = false;
+  const previouslyConfigured = getActiveModelSelectionId() === CLOUD_SLOT_SELECTION_ID ||
+    hasCurrentCloudConsent(settings.provider, settings) || isCloudConnectionVerified(settings.provider) ||
+    (settings.provider === 'custom-openai-compatible' && !!getAuthorizedCustomEmbeddingEndpoint());
+  if (!previouslyConfigured && Zotero.Prefs.get(CLOUD_PROVIDER_CONFIRMED_PREF, true) !== true) {
+    const previousProvider = settings.provider;
+    const selected = promptForCloudProvider(
+      Services.prompt, window, {
+        title: getString('pref-cloudProviderChoiceTitle'),
+        message: getString('pref-cloudProviderChoiceMessage'),
+        custom: getString('pref-cloudProviderCustomOption'),
+      }, previousProvider,
+    );
+    if (selected === null) return false;
+    const confirmed = await commitModelConfiguration(() => {
+      const current = getCloudModelSettings();
+      if (window.closed || current.provider !== previousProvider) return null;
+      const chosen = selected === previousProvider ? current : setCloudProvider(selected);
+      Zotero.Prefs.set(CLOUD_PROVIDER_CONFIRMED_PREF, true, true);
+      return chosen;
+    });
+    if (confirmed === null) return false;
+    settings = confirmed;
+    providerChanged = selected !== previousProvider;
+  }
   const { provider } = settings;
-  if (!settings.configured || !ensureCloudDisclosure(doc, settings)) return false;
+  const fingerprint = cloudConnectionFingerprint(settings);
+  const stillSelected = () => !window.closed && cloudConnectionFingerprint(getCloudModelSettings()) === fingerprint;
+  if (!stillSelected()) return false;
+  const authorized = settings.configured && ensureCloudDisclosure(doc, settings);
+  if (!stillSelected()) return false;
+  if (providerChanged) await refreshAfterCloudProviderChange(doc);
+  if (!stillSelected()) return false;
+  if (!settings.configured) {
+    const custom = provider === 'custom-openai-compatible';
+    revealCloudSettings(doc, true);
+    setCloudStatus(doc, getString(custom ? 'pref-cloudSetupCustom' : 'pref-cloudUnconfigured'));
+    if (custom) doc.getElementById('zotseek-cloud-base-url')?.focus();
+    return false;
+  }
+  if (!authorized) return false;
   let hasKey = false;
   try { hasKey = await cloudCredentialStore.has(provider); } catch (error: any) {
     setCloudStatus(doc, getString('pref-cloudSecureStorageError', { error: error?.message || error }));
     return false;
   }
+  if (!stillSelected()) return false;
   if (!hasKey && !await promptAndSaveCloudApiKey(doc)) return false;
-  if (cloudConnectionFingerprint(getCloudModelSettings()) !== cloudConnectionFingerprint(settings)) return false;
-  if (!isCloudConnectionVerified(provider) && !await testCloudConnection(doc)) return false;
-  return true;
+  if (!stillSelected()) return false;
+  if (!isCloudConnectionVerified(provider) && !await testCloudConnection(doc, settings)) return false;
+  return stillSelected();
 }
 
 async function maybePromptReindex(doc: any, modelId: string): Promise<void> {
@@ -1387,16 +1469,6 @@ class PreferencesManager {
       );
     });
 
-    const refreshCloudDependents = async (): Promise<void> => {
-      if (getActiveModelSelectionId() === CLOUD_SLOT_SELECTION_ID) {
-        embeddingPipeline.reset();
-      }
-      autoIndexManager.reload();
-      await populateModelMenu(doc);
-      refreshModelInputPolicy(doc);
-      await renderCoverage(doc);
-    };
-
     const saveChangedCloudSettings = async (): Promise<void> => {
       briefService.cancelAll();
       const settings = await commitModelConfiguration(() => docAlive(doc) ? saveCloudSettingsFromUI(doc) : null);
@@ -1408,7 +1480,7 @@ class PreferencesManager {
           ? getString('pref-cloudConnectionVerified')
           : getString('pref-cloudConnectionNotVerified'),
       );
-      await refreshCloudDependents();
+      await refreshCloudDependents(doc);
       await renderBriefSettings(doc);
     };
 
@@ -1420,16 +1492,9 @@ class PreferencesManager {
         cloudProvider.value = previous.provider;
         return;
       }
-      const preview = doc.getElementById('zotseek-cloud-key-preview');
-      if (preview) preview.textContent = '';
-      briefModelSuggestions = [];
-      briefModelSuggestionProvider = '';
-      briefModelDiscoveryGeneration++;
-      briefService.cancelAll();
+      if (newProvider === previous.provider) return;
       await commitModelConfiguration(() => setCloudProvider(newProvider));
-      await renderCloudSettings(doc);
-      await refreshCloudDependents();
-      await renderBriefSettings(doc);
+      await refreshAfterCloudProviderChange(doc);
     });
 
     const resetCloudSettings = doc.getElementById('zotseek-cloud-reset-settings');
@@ -1437,7 +1502,7 @@ class PreferencesManager {
       briefService.cancelAll();
       await commitModelConfiguration(() => resetCloudModelSettings());
       await renderCloudSettings(doc);
-      await refreshCloudDependents();
+      await refreshCloudDependents(doc);
       await renderBriefSettings(doc);
     });
 
@@ -1542,13 +1607,7 @@ class PreferencesManager {
     });
 
     const openCloudSettings = doc.getElementById('zotseek-brief-open-cloud-settings');
-    openCloudSettings?.addEventListener('command', () => {
-      const modelGroup = doc.getElementById('zotseek-group-models') as any;
-      const cloudGroup = doc.getElementById('zotseek-cloud-settings') as any;
-      if (modelGroup) modelGroup.open = true;
-      if (cloudGroup) cloudGroup.open = true;
-      cloudGroup?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    });
+    openCloudSettings?.addEventListener('command', () => revealCloudSettings(doc));
 
     briefModelAutocompletes.get(doc)?.destroy();
     briefModelAutocompletes.set(doc, attachBriefModelAutocomplete(doc,
